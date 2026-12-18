@@ -1872,7 +1872,7 @@
     }
     // unlock=peek:bao｜join:lei：新角色探頭、解鎖（不動存檔）
     if (q.get('unlock')) { const [k, id] = q.get('unlock').split(':'), n = SHOP_CHAR.indexOf(id); startUnlock(k, id, k === 'join' ? Spirit.LINES.partnerJoin[n] : Spirit.LINES.peek.first(Town.SHOPS[n].name).map(text => ({ who: 'dandan', text })), () => {}); }
-    // openat=秒（A2 演到第幾秒，停住）、openat=d0～d6（A3 第幾句）；opening：整段播（不動記號）
+    // openat=秒（A2 演到第幾秒，停住）、openat=d0～d2（A3 第幾句，12/18 縮成三句）；opening：整段播（不動記號）
     if (q.has('opening')) startOpening('rift', true);
     if (q.get('openat')) {
       const v = q.get('openat'), d = v[0] === 'd'; hm.king = null; startOpening(d ? 'dan' : 'rift', true); const K = hm.king;

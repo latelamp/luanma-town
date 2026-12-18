@@ -11,10 +11,6 @@
       T('spirit.open.1'),
       T('spirit.open.2'),
       T('spirit.open.3'),
-      T('spirit.open.4'),
-      T('spirit.open.5'),
-      T('spirit.open.6'),
-      T('spirit.open.7'),
     ],
     openPre: T('spirit.openPre'),   // 12/4 煦恩：開場故事接到裂縫前，主角先講這句
     ask: T('spirit.ask'),

@@ -10,9 +10,9 @@
     T('intro.p1'),
     T('intro.p2'),
     T('intro.p3'),
-    T('intro.p4'),
-    T('intro.p5'),
   ];
+  // 12/18 開場縮短（試玩前檢視：60 秒內要能填第一格）：5 頁 → 3 頁。每頁用哪段舊畫面（0 數路燈、4 對峙暫時不用）
+  const SCENE = [1, 2, 3];
 
   const MAYOR = [
     '.KKKKK.',
@@ -176,16 +176,16 @@
     $('#intro-dots').innerHTML = PAGES.map((_, k) => `<i class="${k === page ? 'on' : ''}"></i>`).join('');
     $('#intro-next').textContent = page === PAGES.length - 1 ? T('intro.start') : T('intro.next');
     t0 = performance.now();
-    if (root.Sound && page === 1) root.Sound.play('sneeze');
-    if (root.Sound && MUSIC[page] !== MUSIC[page - 1] && page > 1) root.Sound.play('chime');   // 怪怪的 → 修復師登場：鈴聲當斷點（12/2）
+    if (root.Sound && SCENE[page] === 1) root.Sound.play('sneeze');
+    if (root.Sound && page > 0 && MUSIC[page] !== MUSIC[page - 1]) root.Sound.play('chime');   // 怪怪的 → 修復師登場：鈴聲當斷點（12/2）
   }
 
   // 每一頁的音樂：平凡的小鎮 → 噴嚏和亂碼 → 修復師登場
-  const MUSIC = ['story', 'weird', 'weird', 'quest', 'quest'];
+  const MUSIC = ['weird', 'weird', 'quest'];
   function loop(now) {
     if (root.Sound) root.Sound.music(MUSIC[page]);
     const cv = $('#intro-canvas');
-    draw(cv.getContext('2d'), page, Math.max(0, now - t0) / 1000); // 第一格的時間戳可能比 t0 早，負數會畫錯停住
+    draw(cv.getContext('2d'), SCENE[page], Math.max(0, now - t0) / 1000); // 第一格的時間戳可能比 t0 早，負數會畫錯停住
     raf = requestAnimationFrame(loop);
   }
 

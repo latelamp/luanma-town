@@ -8,7 +8,9 @@
   const IDS = ['m1', 'm2', 'm3', 'm5', 'm6', 'm7'];
   const POS = { m1: [40, 146], m2: [10, 50], m3: [40, 100], m5: [24, 52], m6: [28, 50], m7: [3, 147] };   // 還沒出事前站的位置
   const OWN = { baker: 0, clock: 1, tool: 2 };
-  const SUCK = 0.8, TURN = 0.4, BANG = 2.2, END = 10.2, OUT = 0.9, TALK = 1.2, LINES_N = 7;
+  const SUCK = 0.8, TURN = 0.4, BANG = 2.2, END = 10.2, OUT = 0.9, TALK = 1.2;
+  // 12/18 彈彈 7 句縮成 3 句：第幾句用哪段舊畫面（1 吸進裂縫→三間店、4 叉叉被震飛、6 指向裂縫的路）
+  const ORDER = [1, 4, 6], LINES_N = ORDER.length;
   const cl = v => Math.max(0, Math.min(1, v));
 
   // ---------- 時間表（t＝演了幾秒）----------
@@ -83,7 +85,7 @@
     const sound = n => { if (o.onSound) o.onSound(n); };
     let ph = o.from === 'dan' ? 'out' : o.onPre ? 'pre' : 'rift', t = ph === 'out' ? END : 0, pt = 0, i = 0, lt = 0, dan = [50, 128];
     const to = n => { ph = n; pt = 0; }, PRE = 0.8; let preSaid = false;
-    const shot = () => { if (ph !== 'talk') return null; if (i === 1 && lt > TWO) return SHOPVIEW; return SHOT[i].z ? SHOT[i] : null; };
+    const shot = () => { if (ph !== 'talk') return null; if (ORDER[i] === 1 && lt > TWO) return SHOPVIEW; return SHOT[ORDER[i]].z ? SHOT[ORDER[i]] : null; };
     function tick(dt) {
       if (ph === 'pre') { pt += dt; if (pt >= PRE && !preSaid) { preSaid = true; o.onPre(); } cam.to(null, dt, calm()); return; }   // 12/4 煦恩：裂縫打開前，主角先問一句「這裡是哪？」
       t += dt; pt += dt; lt += dt;
@@ -92,37 +94,37 @@
       else if (ph === 'out' && pt >= TALK) { to('talk'); lt = 0; o.onSay(0); }
       cam.to(shot(), dt, calm());
       if (ph === 'out') dan = hopOut();
-      else if (ph === 'talk' || ph === 'done') { const T = SHOT[i].dan, k = calm() ? 1 : 1 - Math.pow(0.91, dt * 60); dan = dan.map((v, n) => v + (T[n] - v) * k); }
+      else if (ph === 'talk' || ph === 'done') { const T = SHOT[ORDER[i]].dan, k = calm() ? 1 : 1 - Math.pow(0.91, dt * 60); dan = dan.map((v, n) => v + (T[n] - v) * k); }
     }
     // 彈彈從工作台上的舊電腦跳到主角旁邊
     function hopOut() { const u = calm() ? 1 : cl(pt / OUT), e = u * u * (3 - 2 * u); return [76 - 26 * e, 137 - 9 * e - Math.sin(u * Math.PI) * 16]; }
     // 第 4 句：按關閉（不見）→ 又打開，來兩次
-    const closed = () => ph === 'talk' && i === 3 && !calm() && ((lt > 0.9 && lt < 1.5) || (lt > 2.2 && lt < 2.8));
+    const closed = () => ph === 'talk' && ORDER[i] === 3 && !calm() && ((lt > 0.9 && lt < 1.5) || (lt > 2.2 && lt < 2.8));
     function spots() {
       if (ph !== 'talk') return null;
-      if (i === 1 && lt > TWO) return SHOPS.filter((s, n) => calm() || lt > TWO + 0.3 + n * 0.5);
-      return SHOT[i].spot || null;
+      if (ORDER[i] === 1 && lt > TWO) return SHOPS.filter((s, n) => calm() || lt > TWO + 0.3 + n * 0.5);
+      return SHOT[ORDER[i]].spot || null;
     }
     // 畫在最上面的小演出
     function fx(g) {
       if (ph !== 'talk') return;
       const c = calm(), q = c ? 9 : lt;
-      if (i === 1 && lt <= TWO) inRift(g, t, c);
-      if (i === 1 && lt > TWO) SHOPS.forEach((s, n) => { const u = q - TWO - 0.3 - n * 0.5; if (u > 0) { const by = c ? 0 : Math.floor(t * 3) % 2; R(g, '#1c1418', s[0] - 5, s[1] - 24 + by, 11, 11); for (let k = -3; k <= 3; k++) { R(g, '#ff5a5a', s[0] + k, s[1] - 19 + k + by, 2, 1); R(g, '#ff5a5a', s[0] + k, s[1] - 19 - k + by, 2, 1); } } });
-      if (i === 2) { const e = Math.max(0, 1 - q * 1.6) * 14, x0 = 57 - e, x1 = 79 + e, y0 = 132 - e, y1 = 158 + e, bl = c || q < 0.6 || Math.floor(t * 4) % 2 ? '#57e389' : '#ffd84d';   // 掃描框鎖定修復師
+      if (ORDER[i] === 1 && lt <= TWO) inRift(g, t, c);
+      if (ORDER[i] === 1 && lt > TWO) SHOPS.forEach((s, n) => { const u = q - TWO - 0.3 - n * 0.5; if (u > 0) { const by = c ? 0 : Math.floor(t * 3) % 2; R(g, '#1c1418', s[0] - 5, s[1] - 24 + by, 11, 11); for (let k = -3; k <= 3; k++) { R(g, '#ff5a5a', s[0] + k, s[1] - 19 + k + by, 2, 1); R(g, '#ff5a5a', s[0] + k, s[1] - 19 - k + by, 2, 1); } } });
+      if (ORDER[i] === 2) { const e = Math.max(0, 1 - q * 1.6) * 14, x0 = 57 - e, x1 = 79 + e, y0 = 132 - e, y1 = 158 + e, bl = c || q < 0.6 || Math.floor(t * 4) % 2 ? '#57e389' : '#ffd84d';   // 掃描框鎖定修復師
         [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]].forEach(([x, y, a, b]) => { R(g, bl, a > 0 ? x : x - 5, y, 6, 1); R(g, bl, x, b > 0 ? y : y - 5, 1, 6); }); }
-      if (i === 3) { const op = !closed(); if (op) { win(g, 66, 115, 20, 18, true); root.Spirit.drawTiny(g, 71, 121); } else { R(g, '#1c1418', 65, 123, 22, 3); R(g, '#8fe9ff', 66, 124, 20, 1); }
+      if (ORDER[i] === 3) { const op = !closed(); if (op) { win(g, 66, 115, 20, 18, true); root.Spirit.drawTiny(g, 71, 121); } else { R(g, '#1c1418', 65, 123, 22, 3); R(g, '#8fe9ff', 66, 124, 20, 1); }
         if (!c && q < 3) { const d = Math.max(0, 0.9 - q) * 9, x = 84 + d, y = 117 + d; [[0, 0, 1], [0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 3], [1, 5, 1]].forEach(([a, b, w]) => { R(g, '#1c1418', x + a - 1, y + b, w + 2, 1); R(g, '#fff', x + a, y + b, w, 1); }); } }   // 游標按叉叉
-      if (i === 4) { const u = c ? 1 : cl((q - 0.7) / 0.9);   // 視窗被噴嚏震碎，叉叉飛走
+      if (ORDER[i] === 4) { const u = c ? 1 : cl((q - 0.7) / 0.9);   // 視窗被噴嚏震碎，叉叉飛走
         if (u <= 0) { const s = q > 0.25 && !c ? Math.round(Math.sin(t * 40)) : 0; win(g, 46 + s, 116, 20, 18, true); root.Spirit.drawTiny(g, 51 + s, 122); }
         else { for (let k = 0; k < 14; k++) { const a = k * 0.45, d = u * (14 + k % 4 * 5); if (u < 1) R(g, k % 3 ? '#dfe6f2' : '#5a8fb8', 56 + Math.cos(a) * d, 125 + Math.sin(a) * d * 0.8, 3, 2); } if (u < 1) for (let k = -2; k <= 2; k++) { R(g, '#ff5a5a', 66 + u * 18 + k, 118 - u * 26 + k, 2, 1); R(g, '#ff5a5a', 66 + u * 18 + k, 118 - u * 26 - k, 2, 1); } } }
-      if (i === 5 && q > 0.7) heart(g, 57, 130 - (c ? 0 : Math.round(Math.sin(t * 4) * 1.5)));
-      if (i === 6) { const P = [[47, 154], [47, 140], [47, 126], [47, 112], [45, 98], [45, 84], [45, 70], [45, 58]]; P.forEach(([x, y], n) => { const on = c || Math.floor(t * 8) % (P.length + 3) >= n; if (on) { R(g, '#ffd84d', x - 2, y, 5, 1); R(g, '#ffd84d', x - 1, y - 1, 3, 1); R(g, '#ffd84d', x, y - 2, 1, 1); } }); }
+      if (ORDER[i] === 5 && q > 0.7) heart(g, 57, 130 - (c ? 0 : Math.round(Math.sin(t * 4) * 1.5)));
+      if (ORDER[i] === 6) { const P = [[47, 154], [47, 140], [47, 126], [47, 112], [45, 98], [45, 84], [45, 70], [45, 58]]; P.forEach(([x, y], n) => { const on = c || Math.floor(t * 8) % (P.length + 3) >= n; if (on) { R(g, '#ffd84d', x - 2, y, 5, 1); R(g, '#ffd84d', x - 1, y - 1, 3, 1); R(g, '#ffd84d', x, y - 2, 1, 1); } }); }
     }
     return {
       tick,
       next() { if (ph === 'pre') { if (preSaid) { o.onHide(); to('rift'); } return; } if (ph !== 'talk') return; if (i < LINES_N - 1) { i++; lt = 0; o.onSay(i); } else { to('done'); o.onHide(); o.onDone(); } },
-      view: () => ({ G, char: 'xiu', fx, shot: cam.get(), spot: spots(), noDan: ph === 'rift' || ph === 'pre' || (ph === 'talk' && (i === 3 || (i === 4 && !calm() && lt < 0.7))), danAt: dan.map(Math.round), pcHot: ph === 'out' || (ph === 'talk' && i === 3),
+      view: () => ({ G, char: 'xiu', fx, shot: cam.get(), spot: spots(), noDan: ph === 'rift' || ph === 'pre' || (ph === 'talk' && (ORDER[i] === 3 || (ORDER[i] === 4 && !calm() && lt < 0.7))), danAt: dan.map(Math.round), pcHot: ph === 'out' || (ph === 'talk' && ORDER[i] === 3),
         shift: ph === 'rift' ? 0 : ph === 'out' ? (u => u * u * (3 - 2 * u))(cl(pt / OUT)) : 1,
         op: { k: skyAt(t), rift: riftAt(t), lit: n => shopLit(n, t), human: id => humanAt(id, t), mons: (g, r) => mons(g, t, calm(), r), flash: !calm() && riftAt(t) > 0 && riftAt(t) < 1 && Math.floor(t * 12) % 5 === 0 } }),
       fade: () => 0,
@@ -131,5 +133,5 @@
     };
   }
 
-  root.OpenScene = { create, camera, SHOT, IDS, END, skyAt, riftAt, badAt, suckAt, shopLit, humanAt, monAt };
+  root.OpenScene = { create, camera, SHOT, ORDER, IDS, END, skyAt, riftAt, badAt, suckAt, shopLit, humanAt, monAt };
 })(typeof window !== 'undefined' ? window : globalThis);
