@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1d2a">
+  <title data-i18n="app.title"></title>
+  <!-- 手機「加到主畫面」：圖示與全螢幕設定 -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="" data-i18n-attr="content:app.shortName">
+  <link rel="stylesheet" href="style.css?v=1218a">
+  <link rel="stylesheet" href="wave.css?v=1218a">
+</head>
+<body>
+  <main class="app">
+
+    <!-- 開始畫面（12/2 煦恩）：每次打開先看到這頁，點「開始遊戲」才進小鎮；這一下也讓瀏覽器允許播音樂。帳號登入第二版才做 -->
+    <div id="title-screen" class="title-screen hidden">
+      <div class="title-box">
+        <p class="title-sub" data-i18n="start.sub"></p>
+        <h1 class="title-name" data-i18n-html="start.title"></h1>
+        <button id="btn-title-go" class="px main title-go" type="button" data-i18n="start.go"></button>
+        <p class="title-note" data-i18n="start.note"></p>
+      </div>
+    </div>
+
+    <!-- 主畫面＝階梯小鎮（2026-12-01）：圖在 js/homescene.js，點店、工作台、人類、乖碼怪、彈彈、主角、裂縫 -->
+    <section id="screen-start" class="screen active">
+      <canvas id="home-bg" class="home-bg" role="img" aria-label="" data-i18n-attr="aria-label:home.canvasLabel"></canvas>
+      <div class="hud-home">
+        <button id="btn-who" class="px who" type="button" aria-label="" data-i18n-attr="aria-label:home.whoLabel"><canvas id="home-face"></canvas><span><b id="home-name"></b></span></button>
+        <div class="px res"><span title="" data-i18n-attr="title:home.shardTitle"><i id="home-ic-shard"></i><i id="home-shards"></i></span><span title="" data-i18n-attr="title:home.resTitle"><i id="home-ic-res"></i><i id="home-res"></i></span></div>
+        <div id="home-row" class="home-row"><button id="btn-dex" class="px" type="button"></button><button id="btn-go" class="px go" type="button" data-i18n="home.go"></button><button id="btn-set" class="px" type="button"></button></div>
+      </div>
+      <div id="home-sheet" class="sheet hidden"></div>
+      <button id="king-say" class="king-say hidden" type="button"><canvas></canvas><span><b></b><span class="tx"></span><small></small></span></button>
+      <div id="king-fade" class="king-fade" aria-hidden="true"></div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="screen-settings" class="screen">
+      <p class="game-name" data-i18n-html="settings.gameName"></p>
+      <div class="sub-head">
+        <button id="btn-settings-back" class="btn btn-small sub-back" data-i18n="common.back"></button>
+        <h2 class="sub-title" data-i18n="settings.title"></h2>
+        <span></span>
+      </div>
+      <div class="set-paper">
+      <div class="set-row">
+        <button class="btn btn-sub btn-music set-toggle" aria-label="" data-i18n-attr="aria-label:common.musicToggle"></button>
+        <button class="btn btn-sub btn-sound set-toggle" aria-label="" data-i18n-attr="aria-label:common.soundToggle"></button>
+      </div>
+      <div class="set-row">
+        <button id="btn-calm" class="btn btn-sub set-toggle" aria-label="" data-i18n-attr="aria-label:settings.calmLabel"></button>
+      </div>
+      <div class="set-row">
+        <button id="btn-lang" class="btn btn-sub set-toggle" data-i18n="settings.lang"></button>
+      </div>
+      <p class="save-note" data-i18n="settings.saveNote"></p>
+      <div class="set-list">
+        <button id="btn-lesson" class="btn btn-sub" data-i18n="settings.lesson"></button>
+        <button id="btn-intro" class="btn btn-sub" data-i18n="settings.replayIntro"></button>
+        <button id="btn-report" class="btn btn-sub" data-i18n="settings.report"></button>
+        <button id="btn-testskip" class="btn btn-sub hidden">（測試）跳過開場與教學</button>
+        <button id="btn-testking" class="btn btn-sub hidden">（測試）重看亂碼之王回小鎮</button>
+        <button id="btn-testdark" class="btn btn-sub hidden">（測試）重看亂碼之王逃跑</button>
+        <button id="btn-testdawn" class="btn btn-sub hidden">（測試）重看小鎮天亮</button>
+        <button id="btn-testcine" class="btn btn-sub hidden">（測試）重看第 30 波亂碼之王劇情殺</button>
+        <button id="btn-testmusic" class="btn btn-sub hidden">（測試）試聽過場音樂 ▶</button>
+        <button id="btn-testult" class="btn btn-sub hidden"></button>
+        <button id="btn-testevo" class="btn btn-sub hidden"></button>
+        <button id="btn-testintro" class="btn btn-sub hidden"></button>
+        <button id="btn-reset" class="btn btn-sub btn-reset" data-i18n="settings.reset"></button>
+      </div>
+      </div>
+    </section>
+
+    <!-- 戰鬥畫面 -->
+    <section id="screen-battle" class="screen">
+      <header class="hud">
+        <span id="hearts" class="hearts" aria-label="生命"></span>
+        <span id="combo" class="combo"></span>
+        <span class="hud-right">
+          <span id="gold" class="gold"></span>
+          <button class="btn btn-small btn-music" aria-label="音樂開關"></button>
+        <button class="btn btn-small btn-sound" aria-label="音效開關"></button>
+          <button id="btn-pause" class="btn btn-small" aria-label="暫停">暫停</button>
+        </span>
+      </header>
+
+      <div class="statusbar">
+        <div class="bar hp-bar"><div id="hp-fill" class="fill"></div><span id="hp-text" class="bar-text"></span></div>
+        <div class="bar timer-bar"><div id="timer-fill" class="fill"></div><span id="timer-text" class="bar-text"></span></div>
+      </div>
+      <div class="stage-wrap">
+        <div class="stage-box">
+          <canvas id="stage" class="stage"></canvas>
+          <div id="pops" class="pops"></div>
+        </div>
+        <div id="mz-chips" class="mz-chips hidden"></div>
+        <div class="mon-tag"><b id="mon-name" class="mon-name"></b><small id="mon-move" class="mon-move"></small></div>
+      </div>
+
+      <div id="board-wrap" class="board-wrap">
+        <div id="board" class="board"></div>
+        <div id="board-pops" class="pops"></div>
+      </div>
+      <div id="items" class="items hidden"></div>
+      <div id="ult-wrap" class="ult-wrap hidden"></div>
+      <div id="pad" class="pad"></div>
+      <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+      <div id="pause-layer" class="layer hidden">
+        <div class="layer-box">
+          <p class="layer-title">暫停中</p>
+          <button id="btn-resume" class="btn btn-main">繼續</button>
+          <button id="btn-quit" class="btn btn-sub">撤退（回主畫面）</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 亂碼迷宮：2026-11-19 收起來（mazeui.js 不再載入，tag sudoku-before-wave 找得回來） -->
+    <section id="screen-maze" class="screen"><div id="mz-body" class="mz-body"></div></section>
+
+    <!-- 波次模式（2026-11-19 主玩法）：內容由 js/waveui.js 畫，規則在 js/wave.js -->
+    <section id="screen-wave" class="screen"></section>
+
+    <!-- 結果畫面 -->
+    <section id="screen-result" class="screen">
+      <h2 id="result-title" class="title"></h2>
+      <p id="result-sub" class="lead"></p>
+      <p id="result-ending" class="ending hidden"></p>
+      <dl id="result-stats" class="stats"></dl>
+      <button id="btn-result-dex" class="dex-new hidden">有小東西回家了！</button>
+      <button id="btn-result-town" class="dex-new hidden">去小鎮看看</button>
+      <div class="menu">
+        <button id="btn-again" class="btn btn-main">再打一場</button>
+        <button id="btn-home" class="btn btn-sub">回主畫面</button>
+      </div>
+    </section>
+
+    <!-- 裝備：角色與三個裝備格、擁有的裝備圖示格、換上／升級／補給箱 -->
+    <section id="screen-gear" class="screen">
+      <div class="sub-head">
+        <button id="btn-gear-back" class="btn btn-small sub-back">‹ 返回</button>
+        <h2 class="sub-title">裝備</h2>
+        <span id="gear-top" class="gear-top"></span>
+      </div>
+      <div class="gear-hero">
+        <div class="gslots gslots-left"><button class="gslot" data-slot="hat" aria-label="帽子"></button><button class="gslot" data-slot="cloth" aria-label="衣服"></button><button class="gslot" data-slot="shoe" aria-label="鞋子"></button></div>
+        <canvas id="gear-pic" class="gear-pic"></canvas>
+        <div class="gslots gslots-right"><button class="gslot" data-slot="weapon" aria-label="武器"></button><button class="gslot" data-slot="acc" aria-label="飾品"></button></div>
+      </div>
+      <div id="gear-tabs" class="gear-tabs"></div>
+      <div id="gear-grid" class="gear-grid"></div>
+      <div id="gear-info" class="gear-info"></div>
+      <div class="gear-btns">
+        <button id="gear-equip" class="btn gbtn g-equip"></button>
+        <button id="gear-up" class="btn gbtn g-up"></button>
+        <button id="gear-crate" class="btn gbtn g-crate"></button>
+      </div>
+      <details class="gear-total"><summary>總能力</summary><div id="gear-total" class="gear-total-list"></div></details>
+    </section>
+
+    <!-- 怪物圖鑑 -->
+    <section id="screen-dex" class="screen">
+      <h2 class="title" data-i18n="dex.title"></h2>
+      <p id="dex-count" class="lead"></p>
+      <div id="dex-list" class="dex-list"></div>
+      <div class="menu"><button id="btn-dex-back" class="btn btn-sub" data-i18n="dex.back"></button></div>
+    </section>
+
+    <!-- 開場故事 -->
+    <div id="intro" class="intro hidden">
+      <div class="intro-box">
+        <button id="intro-skip" class="btn btn-small intro-skip" data-i18n="intro.skip"></button>
+        <canvas id="intro-canvas" class="intro-canvas"></canvas>
+        <p id="intro-text" class="intro-text"></p>
+        <div id="intro-dots" class="intro-dots"></div>
+        <button id="intro-next" class="btn btn-main intro-next" data-i18n="intro.next"></button>
+      </div>
+    </div>
+
+    <!-- 升級：三選一技能 -->
+    <div id="levelup" class="levelup hidden">
+      <div class="lu-box">
+        <p id="lu-title" class="lu-title"></p>
+        <p id="lu-sub" class="lu-sub"></p>
+        <div id="lu-cards" class="lu-cards"></div>
+      </div>
+    </div>
+
+    <!-- 能力值明細 -->
+    <div id="stats-pop" class="levelup hidden">
+      <div class="lu-box">
+        <p class="lu-title" data-i18n="stats.title"></p>
+        <p class="lu-sub" data-i18n="stats.sub"></p>
+        <div id="stats-body" class="stats-body"></div>
+        <div class="stats-btns"><button id="stats-gear" class="btn btn-small">去換裝備</button><button id="stats-close" class="btn btn-main" data-i18n="stats.close"></button></div>
+      </div>
+    </div>
+
+    <!-- 掉裝備、開補給箱的提示 -->
+    <div id="drop-pop" class="drop-pop hidden"></div>
+    <div id="toast" class="toast hidden"></div>
+  </main>
+
+  <script src="js/report.js?v=1218a"></script>
+  <script src="js/i18n.js?v=1218a"></script>
+  <script src="lang/zh-Hant.js?v=1218a"></script>
+  <script src="lang/en.js?v=1218a"></script>
+  <script src="js/sudoku.js?v=1218a"></script>
+  <script src="js/battle.js?v=1218a"></script>
+  <script src="js/monsters.js?v=1218a"></script>
+  <script src="js/sprites.js?v=1218a"></script>
+  <script src="js/icons.js?v=1218a"></script>
+  <script src="js/maze.js?v=1218a"></script>
+  <script src="js/wave.js?v=1218a"></script>
+  <script src="js/town.js?v=1218a"></script>
+  <script src="js/daily.js?v=1218a"></script>
+  <script src="js/sound.js?v=1218a"></script>
+  <script src="js/save.js?v=1218a"></script>
+  <script src="js/avatar.js?v=1218a"></script>
+  <script src="js/gear.js?v=1218a"></script>
+  <script src="js/hero.js?v=1218a"></script>
+  <script src="js/eventart.js?v=1218a"></script>
+  <script src="js/introstreet.js?v=1218a"></script>
+  <script src="js/intro.js?v=1218a"></script>
+  <script src="js/resart.js?v=1218a"></script>
+  <script src="js/street.js?v=1218a"></script>
+  <script src="js/homescene.js?v=1218a"></script>
+  <script src="js/kingscene.js?v=1218a"></script>
+  <script src="js/openscene.js?v=1218a"></script>
+  <script src="js/dawnscene.js?v=1218a"></script>
+  <script src="js/guidescene.js?v=1218a"></script>
+  <script src="js/unlockscene.js?v=1218a"></script>
+  <script src="js/spirit.js?v=1218a"></script>
+  <script src="js/pixelfx.js?v=1218a"></script>
+  <script src="js/heroart.js?v=1218a"></script>
+  <script src="js/waveui.js?v=1218a"></script>
+  <script src="js/main.js?v=1218a"></script>
+</body>
+</html>
