@@ -1249,7 +1249,9 @@ function drawSpells(){
         beam: (x1, y1, x2, y2, c, w) => { if (w <= 6) lines.push({ x1, x2, y2: Math.round(y2), c, t: 0, dur: 0.14 }); },   // 雷射的光束已畫在舞台上；細的（狙擊）畫一條白線＋準星
         impact: (x, y, col, k) => chipBurst(x, y, col, Math.round(14 * k), 26 * Math.min(1.4, Math.max(0.7, k))),   // 12/2 碎屑風
         glow: glowCells, ping: pingCells, chip: chipFire,
-        wrong: (i, v) => { const el = $('wv-board').children[i]; el.textContent = v; el.classList.add('wrong'); setTimeout(() => { el.classList.remove('wrong'); if (S) renderBoard(); }, 450); },
+        wrong: (i, v, clash) => { const el = $('wv-board').children[i]; el.textContent = v; el.classList.add('wrong'); setTimeout(() => { el.classList.remove('wrong'); if (S) renderBoard(); }, 450);
+          if (clash) { const ce = $('wv-board').children[clash.cell]; if (ce) { ce.classList.add('clash'); setTimeout(() => ce.classList.remove('clash'), 1400); } toast(Spirit.LINES.lessonWrong(clash.type, v)); }   // 12/18 簡單難度：指出撞到哪一格
+        },
         hurt: () => { if (calm()) return; const bw = $('wv-board-wrap'); bw.classList.remove('hit'); void bw.offsetWidth; bw.classList.add('hit'); try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) { /* 不支援就略過 */ } },
         stomp: i => { const c = $('wv-board').children[i]; c.classList.add('stomp'); setTimeout(() => c.classList.remove('stomp'), 750); },
         flipOut: () => { const b = $('wv-board'); b.classList.remove('flip-in'); b.classList.add('flip-out'); },

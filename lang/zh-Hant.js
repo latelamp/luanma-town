@@ -294,6 +294,7 @@
     'diff.easy.name': '容易',
     'diff.normal.name': '普通',
     'diff.hard.name': '超難',
+    'diff.easy.text': '怪物比較慢、題目多給數字，填錯會指出撞到哪一格',
     'diff.hard.text': '碎片 ×1.5',
 
     // ----- 跟班 -----

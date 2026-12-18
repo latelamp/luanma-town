@@ -294,6 +294,7 @@
     'diff.easy.name': 'Easy',
     'diff.normal.name': 'Normal',
     'diff.hard.name': 'Hard',
+    'diff.easy.text': 'Slower monsters, more starting numbers, and mistakes show which cell clashes',
     'diff.hard.text': 'Shards ×1.5',
 
     // ----- Followers -----

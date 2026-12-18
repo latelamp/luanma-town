@@ -33,7 +33,8 @@
 
   // 難度（11/19 交辦單）：容易＝怪物速度 ×0.75；普通＝樣本三預設；超難＝難題（12 個提示數）、碎片 ×1.5
   const DIFF = {
-    easy: { name: T('diff.easy.name'), speed: 0.75, givens: 15, givens9: 45, shards: 1, text: '' },
+    // 12/18 簡單給新手（試玩前檢視第 3 件）：題目多給 2 個數字、前 4 波怪物再慢兩成、填錯指出跟哪一格撞到
+    easy: { name: T('diff.easy.name'), speed: 0.75, givens: 17, givens9: 49, early: 4, earlyMul: 0.8, hints: true, shards: 1, text: T('diff.easy.text') },
     normal: { name: T('diff.normal.name'), speed: 1, givens: 15, givens9: 45, shards: 1, text: '' },
     hard: { name: T('diff.hard.name'), speed: 1, givens: 12, givens9: 40, shards: 1.5, text: T('diff.hard.text') },
   };
@@ -247,7 +248,9 @@
     }
     function wrong(i, v) {
       S.count.wrong++; S.combo = 0; snd('wrong');
-      fx('wrong', i, v);
+      let clash = null;   // 簡單難度：找出跟哪一格撞到（同一橫排、直排或宮已經有這個數字）
+      if (D.hints) for (const u of units(i)) { const j = u.cells.find(j => j !== i && S.val[j] === v); if (j !== undefined) { clash = { cell: j, type: u.type }; break; } }
+      fx('wrong', i, v, clash);
       if (CH.wrongHurt) {
         S.hp -= CH.wrongHurt; S.hurtT = 0.25; pop('-' + CH.wrongHurt, HERO_X + 2, 12, '#ff5a5a'); changed('top');
         if (S.hp <= 0) {
@@ -705,7 +708,7 @@
             else { m.skillCd = CFG.summonEvery; spawn('slime', 0, m.x + 3); spawn('slime', 0, m.x + 11); pop(T('wave.pop.summon'), m.x, 8, '#ff8a8a'); snd('cast'); }
           }
         }
-        m.x -= m.speed * speedMul * dt * sm;
+        m.x -= m.speed * speedMul * dt * sm * (D.early && waveOf(S.t) <= D.early ? D.earlyMul : 1);
         const line = CONTACT_X + 4 + m.slot;
         if (m.x <= line) {
           m.x = line; m.atkCd -= dt * sm;
