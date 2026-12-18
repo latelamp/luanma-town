@@ -202,3 +202,8 @@ body.wv-on { background: #1e1418; }
 .wv-goal .g-bar.full i { background: #ffd84d; }
 .wv-goal .g-bar em { position: relative; font-style: normal; font-size: 10px; line-height: 12px; color: #fff; text-shadow: 0 1px 0 #000; }
 .wv-goal .g-left { font-size: 12px; color: #e8dcc0; }
+
+/* 12/18 升級卡：第一行寫怎麼發動，代價標紅 */
+.wv-choice .how { font-size: 13px; font-weight: 800; color: var(--c); margin-top: 5px; text-shadow: 1px 1px 0 #000; }
+.wv-choice .ds { margin-top: 2px; }
+.wv-choice .warn { font-size: 12px; font-weight: 800; color: #ff6b6b; margin-top: 2px; }

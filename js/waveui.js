@@ -1036,9 +1036,14 @@ function drawSpells(){
           const def = o.kind === 'skill' ? SKILLS[o.id] : PASSIVES[o.id], nl = o.lv + 1;
           b.style.setProperty('--c', def.color);
           const tag = o.kind === 'skill' ? (o.unlock ? T('wave.card.unlockTag', { trig: TRIG[def.trig] }) : TRIG[def.trig]) : T('trig.passive');
-          const ds = o.unlock ? T('wave.card.unlockDesc', { unit: UNLOCK_TXT[def.trig], name: def.name, desc: def.desc(1) }) : def.desc(nl);
+          // 12/18 試玩前檢視：第一行先寫「怎麼發動」，代價另起一行標紅
+          const how = o.kind === 'skill' ? T('card.how.' + def.trig) : T(o.id === 'combo' || o.id === 'prime' ? 'card.how.' + o.id : 'card.how.always');
+          const warn = o.id === 'combo' ? T('card.warn.combo') : '';
+          let ds = def.desc(o.unlock ? 1 : nl);
+          if (warn) ds = ds.replace(T('card.warn.comboTail'), '');
           b.innerHTML = `<span class="tag">${tag}</span><span class="nm">${def.name}</span>` +
-            (o.lv ? `<span class="lvt">Lv ${o.lv} → ${nl}</span>` : `<span class="new">${T('wave.card.new')}</span>`) + `<div class="ds">${ds}</div>`;
+            (o.lv ? `<span class="lvt">Lv ${o.lv} → ${nl}</span>` : `<span class="new">${T('wave.card.new')}</span>`) +
+            `<div class="how">${how}</div><div class="ds">${ds}</div>` + (warn ? `<div class="warn">${warn}</div>` : '');
         }
         b.addEventListener('click', () => { if (busy()) return; E.take(o); });
         box.appendChild(b);
