@@ -191,3 +191,14 @@ body.wv-on { background: #1e1418; }
 @keyframes nearby{to{outline-color:#ff6253;box-shadow:0 0 0 4px #8e3035,0 0 12px 5px #e648385c}}
 #wv-fx .bolt .head{box-shadow:0 0 9px var(--c);transform:scale(.6)}
 #wv-fx .bolt .tail{height:4px;top:-2px;width:calc(var(--s)*2.2);box-shadow:0 0 6px var(--c)}
+
+/* 12/18 結算的下一個目標 */
+.wv-goal { margin: 4px 0 10px; padding: 8px 10px; border: 2px solid #5b4a2e; background: rgba(255, 216, 77, .08); display: grid; gap: 4px; text-align: center; }
+.wv-goal.hidden { display: none; }
+.wv-goal b { font-size: 11px; color: #c9b27a; letter-spacing: 1px; }
+.wv-goal .g-what { font-size: 15px; font-weight: 700; color: var(--wyellow); }
+.wv-goal .g-bar { position: relative; height: 14px; background: #241c12; border: 1px solid #5b4a2e; }
+.wv-goal .g-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #57e389; }
+.wv-goal .g-bar.full i { background: #ffd84d; }
+.wv-goal .g-bar em { position: relative; font-style: normal; font-size: 10px; line-height: 12px; color: #fff; text-shadow: 0 1px 0 #000; }
+.wv-goal .g-left { font-size: 12px; color: #e8dcc0; }

@@ -119,6 +119,7 @@
       <div class="wv-layer" id="wv-result"><div class="wv-card">
         <h1 id="wv-res-title"></h1>
         <p id="wv-res-note" class="wv-note hidden"></p>
+        <div id="wv-res-goal" class="wv-goal hidden"></div>
         <div class="wv-stats" id="wv-res-stats"></div>
         <div class="wv-row-btns"><button class="wv-btn wv-sub" id="wv-res-town">${T('wave.result.town')}</button><button class="wv-btn wv-main" id="wv-res-again">${T('wave.result.again')}</button></div>
       </div></div>`;
@@ -1102,6 +1103,7 @@ function drawSpells(){
       if(door && !res.quit) $('wv-res-title').textContent=T(win?'echo.won':'echo.miss');
       const msg=[door ? (win?T('echo.bonus'):res.kingCine?T('echo.noise'):res.quit?'':T('echo.p'+g.wave.knocks)+' '+T('echo.left',{n:100-20*g.wave.knocks})):note,diary?T('echo.new'):''].filter(Boolean).join('　');
       $('wv-res-note').textContent=msg; $('wv-res-note').classList.toggle('hidden', !msg);
+      paintGoal(g, res.kingCine);
       $('wv-res-stats').style.display=res.kingCine?'none':'';
       $('wv-res-stats').innerHTML = [
         [T('wave.stat.char'), charName(res.char || 'xiu')], [T('wave.stat.shards'), '+' + sum.shards, 'shard'], [T('wave.stat.time'), fmtT(res.t)], [T('wave.stat.wave'), T('wave.hud.wave', { n: res.wave })], [T('wave.stat.kills'), res.kills], [T('wave.stat.bosses'), res.bossKills + T('common.slash') + res.bigKills], [T('wave.stat.level'), 'Lv ' + res.lv],
@@ -1109,6 +1111,18 @@ function drawSpells(){
         [T('wave.stat.best', { diff: Wave.DIFF[sum.diff].name }), T('wave.stat.bestV', { time: fmtT(sum.best.t), wave: sum.best.wave })],
       ].filter((_,i)=>!door || ![3,12].includes(i)).map(([a, b, cls]) => `<span>${a}</span><span${cls ? ` class="${cls}"` : ''}>${esc(b)}</span>`).join('');
       setTimeout(() => { if (ended && E && E.S === S) { $('wv-result').classList.add('show'); } }, res.quit ? 100 : 700);
+    }
+    // 12/18 下一個目標：結算時只秀一件「差一點」的事，進度條＋還差幾個碎片
+    function paintGoal(g, hide) {
+      const el = $('wv-res-goal'), goal = !hide && root.Town && root.Town.nextGoal ? root.Town.nextGoal(g, Wave.CHAR_IDS.map(id => ({ open: Wave.charOpen(g, id), name: Wave.CHARS[id].name, cost: Wave.CHARS[id].cost || 0 }))) : null;
+      el.classList.toggle('hidden', !goal);
+      if (!goal) { el.innerHTML = ''; return; }
+      const what = T('goal.' + goal.kind, { name: goal.name });
+      if (goal.kind === 'king') { el.innerHTML = `<b>${esc(T('goal.title'))}</b><span class="g-what">${esc(what)}</span><span class="g-left">${esc(T('goal.kingHint'))}</span>`; return; }
+      const pct = Math.min(100, Math.round(goal.have / goal.cost * 100));
+      el.innerHTML = `<b>${esc(T('goal.title'))}</b><span class="g-what">${esc(what)}</span>`
+        + `<span class="g-bar${goal.short ? '' : ' full'}"><i style="width:${pct}%"></i><em>${Math.min(goal.have, goal.cost)}${T('common.slash')}${goal.cost}</em></span>`
+        + `<span class="g-left">${esc(goal.short ? T('goal.short', { n: goal.short }) : T('goal.ready'))}</span>`;
     }
     function onTutDone() {
       ended = true;

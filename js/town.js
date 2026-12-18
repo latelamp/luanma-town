@@ -267,5 +267,19 @@
     return dawn(g) ? 'dawn' : 'happy';
   }
 
-  root.Town = { autoPal, openStep, riftOpen, kingBeaten, kingPlayed, kingPending, kingAsleep, dawn, dawnReady, dawnPending, dawnPlayed, humanState, BENCH, benchLv, benchCost, benchCanPay, upgradeBench, SHOPS, BOSS, BONUS, STARTER, newGame, freshGame, shopStatus, cost, canPay, anyAffordable, allRepaired, repair, doQuest, runBonus, migrate, shards, RES_STEP, RES_MAX, RES_ONE, RES_IDS, residents, residentTotal, newResidents, RES_HOME, resHomeOk, resWaiting, markResidentsSeen, clampResSeen, normalizeStory };
+  // 12/18 結算的「下一個目標」（試玩前檢視第 2 件）：修店、請夥伴（chars 由 Wave 傳進來）、店家任務裡挑最便宜的一項；
+  // 都做完了：還沒打倒亂碼之王就指向挑戰門，否則指工作台最便宜的一格；全滿回 null
+  function nextGoal(g, chars) {
+    const have = shards(g), list = [];
+    SHOPS.forEach((s, i) => { const st = shopStatus(g, i); if (st === 'broken') list.push({ kind: 'repair', name: s.name, cost: s.repair, at: i }); else if (st === 'open') list.push({ kind: 'quest', name: s.qname, cost: s.quest, at: 10 + i }); });
+    (chars || []).forEach((c, k) => { if (c.open) list.push({ kind: 'char', name: c.name, cost: c.cost, at: 5 + k }); });
+    const pick = a => a.sort((x, y) => x.cost - y.cost || x.at - y.at)[0];
+    let g0 = pick(list.filter(x => x.kind === 'repair')) || pick(list);
+    if (!g0 && allRepaired(g) && !(g.story && g.story.ending)) return { kind: 'king', name: '', cost: 0, have, short: 0 };
+    if (!g0) g0 = pick(BENCH.map((b, k) => ({ kind: 'bench', name: b.name, cost: benchCost(g, b.id), at: k })).filter(x => x.cost > 0));
+    if (!g0) return null;
+    return { kind: g0.kind, name: g0.name, cost: g0.cost, have, short: Math.max(0, g0.cost - have) };
+  }
+
+  root.Town = { nextGoal, autoPal, openStep, riftOpen, kingBeaten, kingPlayed, kingPending, kingAsleep, dawn, dawnReady, dawnPending, dawnPlayed, humanState, BENCH, benchLv, benchCost, benchCanPay, upgradeBench, SHOPS, BOSS, BONUS, STARTER, newGame, freshGame, shopStatus, cost, canPay, anyAffordable, allRepaired, repair, doQuest, runBonus, migrate, shards, RES_STEP, RES_MAX, RES_ONE, RES_IDS, residents, residentTotal, newResidents, RES_HOME, resHomeOk, resWaiting, markResidentsSeen, clampResSeen, normalizeStory };
 })(typeof window !== 'undefined' ? window : globalThis);
