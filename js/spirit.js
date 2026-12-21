@@ -106,6 +106,8 @@
     },
     // 店修好、有資格解鎖新角色（12/1 煦恩核准，劇本 D2）：第一次兩句，之後一句
     peek: { first: shop => [T('spirit.peek.first.1', { shop })], again: shop => [T('spirit.peek.again', { shop })] },
+    // 12/21 煦恩選 A＋B：第一次探頭，菲克斯脫口叫出夥伴的名字（他是傳說中的修復師，自己不記得）
+    peekName: name => [{ who: 'xiu', text: T('spirit.peekName.1', { name }) }, { who: 'dandan', text: T('spirit.peekName.2') }, { who: 'xiu', text: T('spirit.peekName.3') }],
     charLock: T('spirit.charLock'),
     partnerName: { 0: T('char.bao.name'), 1: T('char.lei.name'), 2: T('char.dun.name') },
     // 店還沒全修好時打倒亂碼之王（12/1 煦恩）：從裂縫跑出來、發現好暗、逃回去，只演一次

@@ -1072,6 +1072,7 @@
     const lines = [{who:'narr',text:T('echo.hint'+i)+T('echo.echo'+i)}];   // 12/13 煦恩：縮短，旁白併成一句
     const last=Town.allRepaired(game) && !game.story.echoLast && !game.story.ending;
     lines.push(...(Object.keys(seen).length ? P.again(shop) : P.first(shop)).map(text => ({who:'dandan',text})));
+    if (!Object.keys(seen).length) lines.push(...P.peekName(Spirit.LINES.partnerName[i]));   // 12/21 謎團提早：第一次探頭就叫出名字
     if(last){
       lines.push({who:'narr',text:T('echo.last')},{who:'dandan',text:T('echo.invite')});   // 先講店裡動靜，再提示挑戰門
     }
@@ -1871,7 +1872,7 @@
       K.tick = () => {}; paintHome();
     }
     // unlock=peek:bao｜join:lei：新角色探頭、解鎖（不動存檔）
-    if (q.get('unlock')) { const [k, id] = q.get('unlock').split(':'), n = SHOP_CHAR.indexOf(id); startUnlock(k, id, k === 'join' ? Spirit.LINES.partnerJoin[n] : Spirit.LINES.peek.first(Town.SHOPS[n].name).map(text => ({ who: 'dandan', text })), () => {}); }
+    if (q.get('unlock')) { const [k, id] = q.get('unlock').split(':'), n = SHOP_CHAR.indexOf(id); startUnlock(k, id, k === 'join' ? Spirit.LINES.partnerJoin[n] : Spirit.LINES.peek.first(Town.SHOPS[n].name).map(text => ({ who: 'dandan', text })).concat(Spirit.LINES.peekName(Spirit.LINES.partnerName[n])), () => {}); }
     // openat=秒（A2 演到第幾秒，停住）、openat=d0～d2（A3 第幾句，12/18 縮成三句）；opening：整段播（不動記號）
     if (q.has('opening')) startOpening('rift', true);
     if (q.get('openat')) {
