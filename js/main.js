@@ -1751,6 +1751,11 @@
   else {
     $('#title-screen').classList.remove('hidden');
     $('#btn-title-go').addEventListener('click', () => { Sound.play('tap'); enterGame(); });
+    document.querySelectorAll('.title-lang-btn').forEach(b => {   // 12/21 開始畫面選語言
+      const on = b.dataset.lang === I18N.lang;
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.addEventListener('click', () => { if (!on) I18N.set(b.dataset.lang); });
+    });
   }
 
   document.addEventListener('keydown', e => {

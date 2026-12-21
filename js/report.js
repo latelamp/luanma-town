@@ -6,7 +6,7 @@
 // - 不依賴其他程式：試玩單檔可以整段貼進去用，只要改 CONFIG 的 saveKey、build。
 (function (root) {
   const CONFIG = {
-    build: '1221a',            // 版本代號：跟 index.html 的 ?v= 一起改
+    build: '1221b',            // 版本代號：跟 index.html 的 ?v= 一起改
     saveKey: 'lmtown.save.v1',      // 回聲試玩單檔是 lmtown.echoTrial.save.v1
     // Google 表單：formResponse 網址＋各欄位的 entry 代號（建立表單後填入；空白就只能複製）
     // 表單「亂碼小鎮 試玩回報」（煦恩的 Google 帳號，12/14 建立）：編輯頁 https://docs.google.com/forms/d/1gq5wujvAsCPbCEZSMCMKGWnGZpJT5mnJcBdUf1BmNBs/edit

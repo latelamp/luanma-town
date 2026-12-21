@@ -794,6 +794,9 @@ body:has(#screen-start.active) .sp-box { max-width: 452px; }
 .title-name small { display: block; margin-top: 6px; font-size: 22px; color: #7fe9ff; letter-spacing: 6px; text-shadow: 2px 2px 0 #000; }
 .title-go { margin-top: 18px; min-width: 200px; font-size: 22px; padding: 14px 28px; animation: title-bob 1.6s ease-in-out infinite; }
 .title-note { margin: 0; color: #9a94b8; font-size: 12px; }
+.title-lang { display: flex; gap: 8px; margin-top: 4px; }
+.title-lang-btn { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px; border: 2px solid #6a5f8a; background: #1c1830cc; color: #c9c3e6; cursor: pointer; }
+.title-lang-btn.on { border-color: var(--gold); color: #1c1418; background: var(--gold); font-weight: 700; cursor: default; }
 @keyframes title-bob { 50% { transform: translateY(-4px); } }
 @keyframes title-glitch { 0%, 92%, 100% { transform: none; } 93% { transform: translateX(-3px); text-shadow: -3px 0 0 #ff3d8b, 3px 0 0 #3df0ff, 6px 6px 0 #000; } 95% { transform: translateX(2px); } }
 @media (prefers-reduced-motion: reduce) { .title-name, .title-go { animation: none; } }
