@@ -1876,6 +1876,8 @@
       if (v[0] === 'l') { run(9.5); run(2); for (let i = 0; i < +v[1]; i++) { K.next(); run(2); } if (v[2] === 'b') run(2); } else if (v === 'end') { run(10.5); K.next(); K.next(); K.next(); run(1.2); } else run(+v);
       K.tick = () => {}; paintHome();
     }
+    // dawnplay=秒：E2 小鎮天亮從第幾秒開始「照常播放」（宣傳片錄影用，12/21）
+    if (q.get('dawnplay')) { hm.king = null; startDawn(true); for (let k = 0; k < +q.get('dawnplay') * 30; k++) hm.king.tick(1 / 30); }
     // unlock=peek:bao｜join:lei：新角色探頭、解鎖（不動存檔）
     if (q.get('unlock')) { const [k, id] = q.get('unlock').split(':'), n = SHOP_CHAR.indexOf(id); startUnlock(k, id, k === 'join' ? Spirit.LINES.partnerJoin[n] : Spirit.LINES.peek.first(Town.SHOPS[n].name).map(text => ({ who: 'dandan', text })).concat(Spirit.LINES.peekName(Spirit.LINES.partnerName[n])), () => {}); }
     // openat=秒（A2 演到第幾秒，停住）、openat=d0～d2（A3 第幾句，12/18 縮成三句）；opening：整段播（不動記號）

@@ -950,6 +950,7 @@ function drawSpells(){
     const canInput = () => E && !ended && !S.over && !S.paused && !S.choosing && !busy();
     function tapCell(i) {
       if (!canInput()) return;
+      S.keySel = false;
       if (S.pick && !S.given[i] && S.val[i] !== S.sol[i]) { S.sel = i; E.fill(i, S.pick); renderBoard(); return; }
       S.sel = i; renderBoard();
     }
@@ -1348,7 +1349,13 @@ function drawSpells(){
         return;
       }
       if (S.paused) { if (k === 'p' || k === 'P' || k === 'Escape') setPaused(false); return; }
-      if (k >= '1' && k <= String(S.n)) { e.preventDefault(); tapNum(+k); }
+      if (k >= '1' && k <= String(S.n)) {
+        e.preventDefault();
+        // 用方向鍵移到空格再按數字：直接填。先放掉之前選著的數字，不然會卡在「先選數字」模式填不進去（12/22）；滑鼠點格子的手感不變
+        const i = S.sel;
+        if (canInput() && S.pick && S.keySel && i >= 0 && !S.given[i] && S.val[i] !== S.sol[i]) { S.pick = 0; renderPad(); }
+        tapNum(+k);
+      }
       else if (k === ' ') { e.preventDefault(); if (canInput()) E.useUlt(); }
       else if (k === 'n' || k === 'N') { S.noteMode = !S.noteMode; renderPad(); }
       else if ((k === 'p' || k === 'P' || k === 'Escape') && !S.tut) setPaused(true);
@@ -1356,7 +1363,7 @@ function drawSpells(){
         const m = { ArrowUp: [-1, 0], w: [-1, 0], W: [-1, 0], ArrowDown: [1, 0], s: [1, 0], S: [1, 0], ArrowLeft: [0, -1], a: [0, -1], A: [0, -1], ArrowRight: [0, 1], d: [0, 1], D: [0, 1] }[k];
         if (!m) return; e.preventDefault();
         const n = S.n, i = S.sel < 0 ? 0 : S.sel, r = Math.floor(i / n), c = i % n;
-        S.sel = Math.min(n - 1, Math.max(0, r + m[0])) * n + Math.min(n - 1, Math.max(0, c + m[1])); renderBoard();
+        S.sel = Math.min(n - 1, Math.max(0, r + m[0])) * n + Math.min(n - 1, Math.max(0, c + m[1])); S.keySel = true; renderBoard();
       }
     });
 
