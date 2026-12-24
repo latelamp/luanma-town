@@ -29,7 +29,7 @@ body.wv-on { background: #1e1418; }
 
 /* 舞台 */
 .wv-stage-box { position: relative; overflow: hidden; background: #2e2836; border: 3px solid #000; outline: 2px solid var(--wedge); }
-#wv-stage { display: block; width: 100%; image-rendering: pixelated; }
+#wv-stage { display: block; width: 100%; image-rendering: pixelated; will-change: transform; }   /* 自己一層：每格更新時不牽連旁邊的字和按鈕 */
 .wv-banner { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-weight: 900; font-size: 22px; pointer-events: none; text-shadow: 3px 3px 0 #000, -2px 0 0 #000, 2px 0 0 #000, 0 -2px 0 #000; opacity: 0; }
 .wv-banner.show { animation: wv-banner .9s steps(8); }
 @keyframes wv-banner { 0% { opacity: 0; transform: scale(.6); } 15% { opacity: 1; transform: scale(1.12); } 30% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
@@ -66,8 +66,9 @@ body.wv-on { background: #1e1418; }
 .wv-board { display: grid; grid-template-columns: repeat(6, 1fr); background: var(--wboard); border: 3px solid #000; outline: 3px solid var(--wgold); touch-action: manipulation; transform-origin: left center; backface-visibility: hidden; }
 .wv-board.flip-out { animation: wv-flip-out .28s ease-in forwards; }
 .wv-board.flip-in { animation: wv-flip-in .32s ease-out; }
-@keyframes wv-flip-out { from { transform: rotateY(0); filter: brightness(1); } to { transform: rotateY(-88deg); filter: brightness(.4); } }
-@keyframes wv-flip-in { from { transform: rotateY(88deg); filter: brightness(.4); transform-origin: right center; } to { transform: rotateY(0); filter: brightness(1); transform-origin: right center; } }
+/* 12/24：翻面變暗改用透明度（底是深色，看起來一樣），濾鏡會讓整個棋盤每格重算 */
+@keyframes wv-flip-out { from { transform: rotateY(0); opacity: 1; } to { transform: rotateY(-88deg); opacity: .4; } }
+@keyframes wv-flip-in { from { transform: rotateY(88deg); opacity: .4; transform-origin: right center; } to { transform: rotateY(0); opacity: 1; transform-origin: right center; } }
 .wv-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border: 0; border-right: 1px solid #4a3238; border-bottom: 1px solid #4a3238; background: var(--wcell); color: var(--wtext); font: 800 24px Consolas, "SF Mono", Menlo, monospace; text-shadow: 2px 2px 0 #000; padding: 0; cursor: pointer; position: relative; min-width: 0; }
 .wv-cell.br { border-right: 4px solid var(--wgold); } .wv-cell.bb { border-bottom: 4px solid var(--wgold); }
 .wv-cell.last-c { border-right: 0; } .wv-cell.last-r { border-bottom: 0; }
@@ -112,15 +113,8 @@ body.wv-on { background: #1e1418; }
 .wv-pad.n9 .wv-btn { font-size: 18px; padding: 10px 0; }
 .wv-pad.n9 .wv-btn.note { font-size: 12px; }
 
-/* 特效層（光彈、光圈、火花、光束） */
+/* 特效層（開局暖身用；光彈、碎屑 12/24 起畫在 #sigils 畫布上） */
 #wv-fx { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; }
-#wv-fx .bolt { position: fixed; width: 0; height: 0; will-change: transform; }
-#wv-fx .bolt .head { position: absolute; left: calc(var(--s) / -2); top: calc(var(--s) / -2); width: var(--s); height: var(--s); background: #fff; outline: 3px solid var(--c); box-shadow: 3px 3px 0 #000; }
-#wv-fx .pxchip { position: fixed; pointer-events: none; box-shadow: 2px 2px 0 #000; }
-#wv-fx .bolt .tail { position: absolute; right: 0; top: calc(var(--s) * -0.25); width: calc(var(--s) * 3.5); height: calc(var(--s) * 0.5); background: repeating-linear-gradient(90deg, var(--c) 0 6px, transparent 6px 11px); opacity: .9; }
-#wv-fx .ring { position: fixed; border: 4px solid; }
-#wv-fx .spark { position: fixed; height: 4px; transform-origin: 0 50%; }
-#wv-fx .beam { position: fixed; height: var(--w); transform-origin: 0 50%; background: linear-gradient(180deg, var(--c) 0 32%, #fff 32% 68%, var(--c) 68%); box-shadow: 0 0 0 3px #000; }
 
 /* 升級三選一／寶箱／暫停／結算卡片（z-index 35：彈彈的對話框 40 要蓋在上面） */
 .wv-layer { position: fixed; inset: 0; background: rgba(15,8,10,.92); display: none; align-items: center; justify-content: center; z-index: 35; padding: 16px; color: #f4e9d8; font-family: Consolas, "SF Mono", Menlo, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", monospace; font-weight: 700; }
@@ -186,11 +180,10 @@ body.wv-on { background: #1e1418; }
 .wv-pad .wv-btn.note{background:#594460;box-shadow:inset 0 3px #997697,inset 0 -5px #39293f,0 3px #110c15;text-shadow:0 2px #322335}
 .wv-pad .wv-btn.note.on{background:#8a4fd0}
 .wv-pad .wv-btn:active{transform:translateY(3px);box-shadow:inset 0 2px #774236}
-#sigils{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:29}
-#wv-board.danger{animation:nearby 1.25s ease-in-out infinite alternate}
-@keyframes nearby{to{outline-color:#ff6253;box-shadow:0 0 0 4px #8e3035,0 0 12px 5px #e648385c}}
-#wv-fx .bolt .head{box-shadow:0 0 9px var(--c);transform:scale(.6)}
-#wv-fx .bolt .tail{height:4px;top:-2px;width:calc(var(--s)*2.2);box-shadow:0 0 6px var(--c)}
+#sigils{position:fixed;left:0;top:0;pointer-events:none;z-index:30;will-change:transform}
+/* 12/24：怪物靠近的紅光畫好放著，只變透明度，不再每格重畫整個棋盤 */
+.wv-board-wrap.danger::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;box-shadow:0 0 0 2px #ff6253,0 0 0 4px #8e3035,0 0 12px 5px #e648385c;opacity:0;will-change:opacity;animation:nearby 1.25s ease-in-out infinite alternate}
+@keyframes nearby{to{opacity:1}}
 
 /* 12/18 結算的下一個目標 */
 .wv-goal { margin: 4px 0 10px; padding: 8px 10px; border: 2px solid #5b4a2e; background: rgba(255, 216, 77, .08); display: grid; gap: 4px; text-align: center; }

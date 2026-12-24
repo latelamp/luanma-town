@@ -43,14 +43,21 @@
     o.start(t); o.stop(t + dur + 0.02);
   }
 
+  // 雜訊音源：同一個長度只算一次、重複用（12/24：以前每一下鼓聲和爆炸都重算幾千個亂數，會累積垃圾）
+  const noiseBufs = {};
+  function noiseBuf(dur) {
+    const len = Math.floor(ctx.sampleRate * dur);
+    if (noiseBufs[len]) return noiseBufs[len];
+    const b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    return (noiseBufs[len] = b);
+  }
+
   // 一段雜訊（被打、爆炸）
   function noise(dur, vol, at, lowpass) {
     if (!on || !ensure()) return;
     const t = ctx.currentTime + (at || 0);
-    const len = Math.floor(ctx.sampleRate * dur);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const buf = noiseBuf(dur);
     const src = ctx.createBufferSource(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
     src.buffer = buf;
     fl.type = 'lowpass'; fl.frequency.value = lowpass || 1200;
@@ -342,8 +349,7 @@
     o.connect(g); g.connect(dest || bus || musicGain); o.start(t); o.stop(t + 0.17);
   }
   function snare(t, vol) {
-    const len = Math.floor(ctx.sampleRate * 0.12), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const b = noiseBuf(0.12);
     const s = ctx.createBufferSource(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
     s.buffer = b; fl.type = 'bandpass'; fl.frequency.value = 1800;
     g.gain.setValueAtTime(vol, t);

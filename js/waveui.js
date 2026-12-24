@@ -154,7 +154,9 @@
 
     // ===== 舞台 =====
     const cv = $('wv-stage'); cv.width = W * SCALE; cv.height = H * SCALE;
-    const g2 = cv.getContext('2d');
+    // 12/24 電腦卡頓：小畫布改由處理器直接畫。交給顯示卡時，每種新畫法第一次出現都要準備，玩到一半就頓一下
+    const CPU2D = { willReadFrequently: true };
+    const g2 = cv.getContext('2d', CPU2D);
     // 打擊火花（pixelfx）：離屏畫布，沒載到 pixelfx.js 就整個跳過
     const PFX = root.PixelFX;
     const sparks = [];
@@ -377,20 +379,28 @@
       for (let r = 0; r < h; r++) for (let x = 0; x < w; x++) { const ch = map[r][w - 1 - x]; if (isEye(ch)) out.push([x, r, ch]); }
       return (eyeCache[art] = out);
     }
+    // 眼睛的光暈預先畫成小圖（亮度分 6 級），不必每格重算模糊
+    const eyeGlow = new Map(), EYE_PAD = 14;
     function drawEyes(art, glow, x0, y0, sc, pulse) {
-      g2.shadowColor = glow; g2.shadowBlur = 10 * pulse; g2.globalAlpha = 0.85 + 0.15 * pulse;
-      eyesOf(art).forEach(([cx, cy, ch]) => { g2.fillStyle = ch === 'R' || art === 'bat' ? glow : '#fffbe0'; g2.fillRect(x0 + cx * sc, y0 + cy * sc, sc, sc); });
-      g2.shadowBlur = 0; g2.globalAlpha = 1;
+      const lv = Math.round(Math.min(1, Math.max(0, (pulse - 0.5) * 2)) * 5), key = art + '|' + glow + '|' + sc + '|' + lv;
+      let im = eyeGlow.get(key);
+      if (!im) {
+        const map = MAPS[art], u = sc * SCALE; im = document.createElement('canvas');
+        im.width = Math.ceil(map[0].length * u) + EYE_PAD * 2; im.height = Math.ceil(map.length * u) + EYE_PAD * 2;
+        const g = im.getContext('2d', CPU2D); g.shadowColor = glow; g.shadowBlur = 10 * (0.5 + lv / 10);
+        eyesOf(art).forEach(([cx, cy, ch]) => { g.fillStyle = ch === 'R' || art === 'bat' ? glow : '#fffbe0'; g.fillRect(EYE_PAD + cx * u, EYE_PAD + cy * u, u, u); });
+        if (eyeGlow.size > 240) eyeGlow.clear();
+        eyeGlow.set(key, im);
+      }
+      const a = g2.globalAlpha; g2.globalAlpha = 0.85 + 0.15 * pulse;
+      g2.drawImage(im, x0 - EYE_PAD / SCALE, y0 - EYE_PAD / SCALE, im.width / SCALE, im.height / SCALE);
+      g2.globalAlpha = a;
     }
     function bands(cols, y0, y1) { const h = (y1 - y0) / cols.length; cols.forEach((c, i) => { g2.fillStyle = c; g2.fillRect(-4, Math.round(y0 + i * h), W + 8, Math.ceil(h) + 1); }); }
     function pixCircleTop(cx, cy, r, col) { g2.fillStyle = col; for (let y = -r; y <= 0; y++) { const w = Math.round(Math.sqrt(r * r - y * y)); g2.fillRect(cx - w, cy + y, w * 2, 1); } }
     // ===== 調亮的石磚地城（11/22，照 樣本/美術乙版原怪物.html） =====
     const INK = '#1c1418';
     const rect = (col, x, y, w, h) => { g2.fillStyle = col; g2.fillRect(x, y, w, h); };
-    function bricks(x, y, w, h, base, line, rw, rh) {
-      rect(base, x, y, w, h); g2.fillStyle = line;
-      for (let r = 0; r * rh < h; r++) { g2.fillRect(x, y + r * rh, w, 1); for (let c = (r % 2) * (rw / 2); c < w; c += rw) g2.fillRect(x + c, y + r * rh, 1, rh); }
-    }
     function torch(x, y, t) {
       rect(INK, x, y, 2, 5); const f = calm() ? 0 : Math.round(Math.sin(t * 14 + x));
       rect('#f08a3a', x, y - 3, 2, 3); rect('#ffd27a', x, y - 2, 1, 1 + (f > 0 ? 1 : 0)); rect('rgba(240,138,58,.14)', x - 8, y - 9, 18, 18);
@@ -476,33 +486,88 @@ function warmStage(){
  g2.restore();
 }
 function flash(list,color){
- list.forEach((i,k)=>{
-  cells[i].animate([{boxShadow:'inset 0 0 0 3px '+color,backgroundColor:color+'44'},{boxShadow:'inset 0 0 0 1px '+color+'55'}],{duration:360,delay:calm()?0:k*24});
- });
+ const t=performance.now();
+ list.forEach((i,k)=>tints.push({i,c:color,t:t+k*24}));
 }
 const board=$('wv-board'),cells=board.children;
 let lastHit=-1,tone='#ffca73';
-const layer=$('sigils'),brush=layer.getContext('2d');
+// 12/24 電腦卡頓：特效畫布以前每次放招都重開一張「整個視窗 × 2 倍」的大圖，視窗越大越卡。
+// 現在只蓋住舞台到棋盤，開局配好就一直用；光彈、碎屑、格子閃框也畫在這裡，不再每個都開一個動畫圖層
+const layer=$('sigils'),brush=layer.getContext('2d',CPU2D);
 let spells=[];
+const bolts=[],pops=[],tints=[];
+let fxShown=false;
+const geo={x:0,y:0,w:0,h:0,k:1,cells:[],old:true,at:0};
+function measure(){
+ const st=cv.parentElement.getBoundingClientRect(),wr=$('wv-board-wrap').getBoundingClientRect();
+ const bx=wr.left+board.offsetLeft+board.clientLeft,by=wr.top+board.offsetTop+board.clientTop;   // 用版面位置算，翻面動畫中也不會歪
+ const x=Math.max(0,Math.floor(Math.min(st.left,wr.left)-24)),y=Math.max(0,Math.floor(Math.min(st.top,wr.top)-16));
+ const right=Math.min(root.innerWidth,Math.ceil(Math.max(st.right,wr.right)+24)),bottom=Math.min(root.innerHeight,Math.ceil(wr.top+board.offsetTop+board.offsetHeight+28));
+ const k=Math.min(2,Math.max(1,root.devicePixelRatio||1)),w=Math.max(1,right-x),h=Math.max(1,bottom-y);
+ if(w!==geo.w||h!==geo.h||k!==geo.k){layer.width=Math.round(w*k);layer.height=Math.round(h*k);layer.style.width=w+'px';layer.style.height=h+'px'}
+ if(x!==geo.x||y!==geo.y||!geo.w)layer.style.transform=`translate(${x}px,${y}px)`;
+ geo.x=x;geo.y=y;geo.w=w;geo.h=h;geo.k=k;geo.old=false;geo.at=performance.now();
+ geo.cells=[...cells].map(c=>({x:bx+c.offsetLeft-x,y:by+c.offsetTop-y,w:c.offsetWidth,h:c.offsetHeight}));
+}
+const stale=()=>{geo.old=true};
+const fresh=()=>{if(geo.old||geo.cells.length!==cells.length||(!fxShown&&performance.now()-geo.at>100))measure()};   // 一輪特效的第一下重新量一次位置，之後沿用
+root.addEventListener('resize',stale);root.addEventListener('scroll',stale,{passive:true,capture:true});
+function hideFx(){if(!fxShown)return;fxShown=false;brush.setTransform(1,0,0,1,0,0);brush.clearRect(0,0,layer.width,layer.height);layer.style.visibility='hidden'}
+layer.style.visibility='hidden';
+// 光暈：同一個顏色只算一次
+const halos=new Map();
+function halo(c){
+ let im=halos.get(c);if(im)return im;
+ im=document.createElement('canvas');im.width=im.height=48;const g=im.getContext('2d',CPU2D);
+ const r=g.createRadialGradient(24,24,4,24,24,24);r.addColorStop(0,c+'cc');r.addColorStop(.45,c+'55');r.addColorStop(1,c+'00');
+ g.fillStyle=r;g.fillRect(0,0,48,48);halos.set(c,im);return im;
+}
+// 光彈的快慢曲線 cubic-bezier(.25,.1,.6,1)，先算好 65 個點
+const BEZ=(()=>{const f=(a,b,t)=>3*a*t*(1-t)*(1-t)+3*b*t*t*(1-t)+t*t*t,out=[];for(let i=0,t=0;i<=64;i++){while(t<1&&f(.25,.6,t)<i/64)t+=.001;out.push(f(.1,1,Math.min(1,t)))}return out})();
+const bez=p=>{const q=Math.min(1,Math.max(0,p))*64,i=Math.min(63,Math.floor(q));return BEZ[i]+(BEZ[i+1]-BEZ[i])*(q-i)};
+function drawBolt(b,now){
+ const p=bez((now-b.t)/b.ms),z=p<.3?.7+.4*p/.3:1.1-.2*(p-.3)/.7,s=b.s,h=s*.6,w=s*2.2;
+ brush.save();brush.translate(b.x+b.dx*p-geo.x,b.y+b.dy*p-geo.y);brush.rotate(b.a);brush.scale(z,z);
+ const g=halo(b.c);
+ brush.globalAlpha=.5;brush.drawImage(g,-w-6,-8,w+12,16);
+ brush.globalAlpha=.9;brush.fillStyle=b.c;for(let x=0;x<w;x+=11){const d=Math.min(6,w-x),e=(x+d/2)/w*2-1,t=4*Math.sqrt(Math.max(0,1-e*e));brush.fillRect(x-w,-t/2,d,t)}
+ brush.globalAlpha=1;brush.drawImage(g,-h/2-9,-h/2-9,h+18,h+18);
+ brush.fillStyle=b.c;brush.beginPath();brush.arc(0,0,h/2+1.8,0,7);brush.fill();brush.fillStyle='#fff';brush.beginPath();brush.arc(0,0,h/2,0,7);brush.fill();
+ brush.restore();
+}
+function drawPop(o,now){
+ const p=Math.floor(Math.min(1,(now-o.t)/420)*6)/6,x=o.x+o.dx*p-o.s/2-geo.x,y=o.y+o.dy*p-o.s/2-geo.y;
+ brush.globalAlpha=1-p;brush.fillStyle='#000';brush.fillRect(x+2,y+2,o.s,o.s);brush.fillStyle=o.c;brush.fillRect(x,y,o.s,o.s);brush.globalAlpha=1;
+}
+function drawTint(o,now){
+ const r=geo.cells[o.i];if(!r)return;const p=(now-o.t)/360,w=3-2*p;
+ brush.fillStyle=o.c;brush.globalAlpha=.27*(1-p);brush.fillRect(r.x,r.y,r.w,r.h);
+ brush.globalAlpha=1-.67*p;brush.strokeStyle=o.c;brush.lineWidth=w;brush.strokeRect(r.x+w/2,r.y+w/2,r.w-w,r.h-w);brush.globalAlpha=1;
+}
+const purge=(a,keep)=>{let n=0;for(const o of a)if(keep(o))a[n++]=o;a.length=n};
 function segment(points,c,width=2){
  brush.beginPath();
  points.forEach(([x,y],i)=>i?brush.lineTo(x,y):brush.moveTo(x,y));
- brush.strokeStyle=c;brush.lineWidth=width;brush.stroke();
+ brush.strokeStyle=c;edge(width);
+}
+// 外圈淡淡的光：同一條線先用半透明描粗一點（以前用模糊陰影，很吃效能）
+let aura='#fff';
+function edge(width){
+ const a=brush.globalAlpha,c=brush.strokeStyle;
+ brush.globalAlpha=a*.28;brush.strokeStyle=aura;brush.lineWidth=width+3;brush.stroke();
+ brush.globalAlpha=a;brush.strokeStyle=c;brush.lineWidth=width;brush.stroke();
 }
 function dot(x,y,c,r=2){
  brush.fillStyle=c;
  brush.fillRect(Math.round(x-r),Math.round(y-r),r*2,r*2);
 }
 function circle(x,y,r,c,width=2){
- brush.strokeStyle=c;brush.lineWidth=width;brush.beginPath();
- brush.arc(x,y,r,0,Math.PI*2);brush.stroke();
+ brush.strokeStyle=c;brush.beginPath();
+ brush.arc(x,y,r,0,Math.PI*2);edge(width);
 }
 function addSpell(key,list,c){
- const origin=layer.getBoundingClientRect();
- const points=list.map(i=>{
-  const p=cellPt(i);
-  return [p.x-origin.left,p.y-origin.top];
- });
+ fresh();
+ const points=list.map(i=>{const r=geo.cells[i];return [r.x+r.w/2,r.y+r.h/2]});
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
  const x=(Math.min(...xs)+Math.max(...xs))/2,y=(Math.min(...ys)+Math.max(...ys))/2;
  const currentSpell={key,points,x,y,c,t:S.t,evo:S.evo[key],targets:[]};
@@ -511,12 +576,12 @@ function addSpell(key,list,c){
 function sigil(f,age){
  const {key,points,x,y,c,evo}=f;
  const p=Math.min(1,age/.19),q=Math.min(1,Math.max(0,(age-.15)/.15));
- const size=board.clientWidth/S.n,half=size*.39;
+ const size=geo.cells[0].w,half=size*.39;
  const rainbow=['#fda6bd','#ffca64','#fff799','#86ffbe','#6adcff','#ceb4ff'];
  const left=points[0][0]-half,right=points.at(-1)[0]+half;
  brush.save();
- brush.globalAlpha=f.warm?.02:Math.min(1,(.77-age)*4);
- brush.shadowColor=c;brush.shadowBlur=5;
+ brush.globalAlpha=Math.min(1,(.77-age)*4);
+ aura=c;
  if(key==='laser'){
   for(const edge of [-1,1]){
    const yy=y+edge*half;
@@ -586,28 +651,37 @@ function sigil(f,age){
  }
  brush.restore();
 }
+let nearOn=false;
+function setNear(v){if(v!==nearOn){nearOn=v;$('wv-board-wrap').classList.toggle('danger',v)}}
 function drawSpells(){
- if(S.over){spells.length=0;layer.width=0;board.classList.remove('danger');return}
- const near=E.front();
- board.classList.toggle('danger',!!(near&&near.x<49&&!S.paused&&!S.choosing&&!S.over&&!calm()));
- if(!spells.length&&!layer.width)return;
- const w=layer.clientWidth,h=layer.clientHeight;
- if(layer.width!==2*w||layer.height!==2*h){layer.width=2*w;layer.height=2*h}
- brush.setTransform(2,0,0,2,0,0);brush.clearRect(0,0,w,h);
- spells=spells.filter(f=>S.t-f.t<.77);
- if(!spells.length||calm()){layer.width=0;return}
- spells.forEach(f=>sigil(f,S.t-f.t));
- const origin=layer.getBoundingClientRect();
- for(const el of cells){
-  const b=el.getBoundingClientRect();
-  brush.clearRect(b.left-origin.left+b.width*.29,b.top-origin.top+b.height*.23,b.width*.42,b.height*.54);
+ if(S.over){spells.length=bolts.length=pops.length=tints.length=0;hideFx();setNear(false);return}
+ const near=E.front(),now=performance.now();
+ setNear(!!(near&&near.x<49&&!S.paused&&!S.choosing&&!calm()));
+ purge(spells,f=>S.t-f.t<.77&&!calm());purge(bolts,b=>now-b.t<b.ms);purge(pops,o=>now-o.t<420);purge(tints,o=>now-o.t<360);
+ if(!spells.length&&!bolts.length&&!pops.length&&!tints.length){hideFx();return}
+ if(geo.old||geo.cells.length!==cells.length)measure();
+ if(!fxShown){fxShown=true;layer.style.visibility=''}
+ brush.setTransform(geo.k,0,0,geo.k,0,0);brush.clearRect(0,0,geo.w,geo.h);
+ if(spells.length){
+  spells.forEach(f=>sigil(f,S.t-f.t));
+  for(const b of geo.cells)brush.clearRect(b.x+b.w*.29,b.y+b.h*.23,b.w*.42,b.h*.54);   // 數字的位置留空，不擋字
  }
+ for(const o of tints)if(now>=o.t)drawTint(o,now);
+ for(const b of bolts)if(now>=b.t)drawBolt(b,now);
+ for(const o of pops)if(now>=o.t)drawPop(o,now);
 }
 
+    let wallCv = null;   // 磚牆和窗洞不會動，畫一次存起來
     function drawBg(t) {
       const b = GROUND;
-      bricks(0, 0, W, b, '#5a5262', '#433c4a', 8, 4);
-      for (let x = 0; x < W; x += 40) { rect(INK, x + 17, 9, 14, 20); rect('#2e2836', x + 18, 10, 12, 19); rect('#3a3344', x + 18, 10, 12, 3); }
+      if (!wallCv) {
+        wallCv = document.createElement('canvas'); wallCv.width = W; wallCv.height = b;
+        const g = wallCv.getContext('2d', CPU2D), box = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+        box('#5a5262', 0, 0, W, b); g.fillStyle = '#433c4a';
+        for (let r = 0; r * 4 < b; r++) { g.fillRect(0, r * 4, W, 1); for (let c = (r % 2) * 4; c < W; c += 8) g.fillRect(c, r * 4, 1, 4); }
+        for (let x = 0; x < W; x += 40) { box(INK, x + 17, 9, 14, 20); box('#2e2836', x + 18, 10, 12, 19); box('#3a3344', x + 18, 10, 12, 3); }
+      }
+      g2.drawImage(wallCv, 0, 0);
       const sh = calm() ? 0.5 : 0.5 + Math.sin(t * 1.5) * 0.15;
       g2.fillStyle = `rgba(108,232,188,${(0.10 * sh * 2).toFixed(3)})`; for (let y = 0; y < b; y++) g2.fillRect(52 + y * 0.35, y, 16 + y * 0.2, 1);
       rect(INK, 54, 0, 14, 2); rect('#6ce8bc', 56, 0, 10, 1);
@@ -852,9 +926,8 @@ function drawSpells(){
     // 把上一局還沒演完的特效清乾淨（12/1 煦恩：下一局開始會看到上一局最後的招式）：
     // 大字橫幅、盤面翻面這類 CSS 動畫的 class 會留著，畫面重新打開時又播一次；傷害數字、火花停在上一局沒畫完的地方
     function clearFx() {
-      spells.length=0;layer.width=0;lastHit=-1;board.classList.remove('danger');
+      spells.length=bolts.length=pops.length=tints.length=0;hideFx();stale();lastHit=-1;setNear(false);
       sparks.length = 0; pulls.length = 0; lines.length = 0; flashFx = 0; evoC = null; happyT = 0; happyAt = -9; shots.length = 0; chips.length = 0; hitFl.length = 0; dmgs.length = 0; backs.length = 0; flees.length = 0; flashes.length = 0; cine = null; kc = null;
-      $('wv-fx').innerHTML = '';
       const b = $('wv-banner'); b.classList.remove('show'); b.textContent = '';
       clearTimeout(toastT); $('wv-toast').classList.remove('show');
       $('wv-board').classList.remove('flip-in', 'flip-out'); $('wv-board').innerHTML = '';   // 格子重建，發光、踩下去、填錯的 class 一起清掉
@@ -862,65 +935,20 @@ function drawSpells(){
     }
     function banner(text, color) { const b = $('wv-banner'); b.textContent = text; b.style.color = color; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 
-    // ===== DOM 特效（彗星光彈、出手光圈、命中火花、光束） =====
+    // ===== 光彈與碎屑（畫在特效畫布上） =====
     function stagePt(x, y) { const r = cv.getBoundingClientRect(); return { x: r.left + x / W * r.width, y: r.top + y / H * r.height }; }
-    function cellPt(i) { const r = $('wv-board').children[i].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    function cellPt(i) { fresh(); const r = geo.cells[i]; return { x: geo.x + r.x + r.w / 2, y: geo.y + r.y + r.h / 2 }; }
     function boltFx(from, to, col, size, delay) {
-      const ms = Wave.CFG.hitDelay * 1000, d = (delay || 0) * 1000;
+      const dx = to.x - from.x, dy = to.y - from.y;
       pixPop(from.x, from.y, col, delay || 0);
-      const dx = to.x - from.x, dy = to.y - from.y, ang = Math.atan2(dy, dx) * 180 / Math.PI;
-      const el = document.createElement('div'); el.className = 'bolt';
-      el.style.cssText = `left:${from.x}px;top:${from.y}px;--s:${size}px;--c:${col}`;
-      el.innerHTML = '<i class="tail"></i><i class="head"></i>';
-      $('wv-fx').appendChild(el);
-      if (!el.animate) { setTimeout(() => el.remove(), ms + d); return; }
-      const a = el.animate([
-        { transform: `translate(0,0) rotate(${ang}deg) scale(.7)` },
-        { transform: `translate(${dx * .3}px,${dy * .3}px) rotate(${ang}deg) scale(1.1)`, offset: .3 },
-        { transform: `translate(${dx}px,${dy}px) rotate(${ang}deg) scale(.9)` },
-      ], { duration: ms, delay: d, easing: 'cubic-bezier(.25,.1,.6,1)', fill: 'both' });
-      a.onfinish = () => el.remove(); setTimeout(() => el.remove(), ms + d + 200);
+      bolts.push({ x: from.x, y: from.y, dx, dy, a: Math.atan2(dy, dx), c: col, s: size, ms: Wave.CFG.hitDelay * 1000, t: performance.now() + (delay || 0) * 1000 });
     }
-    // 格子噴出的小方塊碎屑（DOM 版，跟舞台上的碎屑同一風格）
+    // 格子噴出的小方塊碎屑（跟舞台上的碎屑同一風格）
     function pixPop(x, y, col, delay) {
       for (let i = 0; i < 7; i++) {
-        const el = document.createElement('i'), sz = i % 3 ? 4 : 6; el.className = 'pxchip';
-        el.style.cssText = `left:${x}px;top:${y}px;width:${sz}px;height:${sz}px;background:${i % 3 === 0 ? '#fff' : col}`;
-        $('wv-fx').appendChild(el);
-        if (!el.animate) { setTimeout(() => el.remove(), 450); continue; }
         const an = -Math.PI * (0.1 + 0.8 * Math.random()), r = 14 + Math.random() * 16;
-        const a = el.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(an) * r}px),calc(-50% + ${Math.sin(an) * r + 10}px))`, opacity: 0 }], { duration: 420, delay: delay * 1000, easing: 'steps(6)', fill: 'both' });
-        a.onfinish = () => el.remove(); setTimeout(() => el.remove(), 420 + delay * 1000 + 200);
+        pops.push({ x, y, dx: Math.cos(an) * r, dy: Math.sin(an) * r + 10, s: i % 3 ? 4 : 6, c: i % 3 === 0 ? '#fff' : col, t: performance.now() + delay * 1000 });
       }
-    }
-    function ringFx(x, y, size, col, ms) {
-      const el = document.createElement('div'); el.className = 'ring';
-      el.style.cssText = `left:${x}px;top:${y}px;width:${size * 1.4}px;height:${size * 1.4}px;border-color:${col};box-shadow:0 0 0 2px #000`;
-      $('wv-fx').appendChild(el);
-      if (!el.animate) { setTimeout(() => el.remove(), ms); return; }
-      const a = el.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0 }], { duration: ms, easing: 'ease-out' });
-      a.onfinish = () => el.remove(); setTimeout(() => el.remove(), ms + 150);
-    }
-    function sparkFx(x, y, col, n, reach) {
-      for (let i = 0; i < n; i++) {
-        const ang = i * 360 / n + (Math.random() * 14 - 7), el = document.createElement('i'); el.className = 'spark';
-        const len = 8 + Math.random() * 10;
-        el.style.cssText = `left:${x}px;top:${y}px;width:${len}px;background:${i % 3 ? col : '#fff'};box-shadow:0 0 0 2px #000`;
-        $('wv-fx').appendChild(el);
-        if (!el.animate) { setTimeout(() => el.remove(), 380); continue; }
-        const rad = ang * Math.PI / 180, r = reach * (0.6 + Math.random() * 0.4);
-        const a = el.animate([{ transform: `rotate(${ang}deg) translateX(0)`, opacity: 1 }, { transform: `translate(${Math.cos(rad) * r}px,${Math.sin(rad) * r}px) rotate(${ang}deg) scaleX(.3)`, opacity: 0 }], { duration: 380, easing: 'ease-out' });
-        a.onfinish = () => el.remove(); setTimeout(() => el.remove(), 550);
-      }
-    }
-    function beamFx(from, to, col, w, ms) {
-      const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx) * 180 / Math.PI;
-      const el = document.createElement('div'); el.className = 'beam';
-      el.style.cssText = `left:${from.x}px;top:${from.y - w / 2}px;width:${len}px;--w:${w}px;--c:${col}`;
-      $('wv-fx').appendChild(el);
-      if (!el.animate) { setTimeout(() => el.remove(), ms); return; }
-      const a = el.animate([{ transform: `rotate(${ang}deg) scaleX(0)`, opacity: 1 }, { transform: `rotate(${ang}deg) scaleX(1)`, opacity: 1, offset: .25 }, { transform: `rotate(${ang}deg) scaleX(1) scaleY(.2)`, opacity: 0 }], { duration: ms, easing: 'ease-out' });
-      a.onfinish = () => el.remove(); setTimeout(() => el.remove(), ms + 150);
     }
     function pingCells(cells, col) {   // 12/4：平板點一下時，被填的格子閃兩下框（綠＝填對，金＝放技能）
       const el = $('wv-board');
@@ -966,11 +994,12 @@ function drawSpells(){
         if (c.classList.contains('glow')) cls.push('glow');
         if (c.classList.contains('ping')) cls.push('ping');
         if (c.classList.contains('stomp')) cls.push('stomp');
-        c.className = cls.join(' ');
-        if (fog) c.textContent = '';
-        else if (ok) c.textContent = S.val[i];
-        else if (S.notes[i].size) c.innerHTML = '<div class="wv-notes">' + Array.from({ length: S.n }, (_, j) => j + 1).map(k => '<i>' + (S.notes[i].has(k) ? k : '') + '</i>').join('') + '</div>';
-        else c.textContent = '';
+        const cn = cls.join(' '), put = v => { if (c.textContent !== v || c.firstElementChild) c.textContent = v; };   // 沒變的格子不動，瀏覽器就不用重畫
+        if (c.className !== cn) c.className = cn;
+        if (fog) put('');
+        else if (ok) put(String(S.val[i]));
+        else if (S.notes[i].size) { const h = '<div class="wv-notes">' + Array.from({ length: S.n }, (_, j) => j + 1).map(k => '<i>' + (S.notes[i].has(k) ? k : '') + '</i>').join('') + '</div>'; if (c.innerHTML !== h) c.innerHTML = h; }
+        else put('');
       });
     }
     const TWQ = /[?&]debug\b/.test(root.location.search) ? new URLSearchParams(root.location.search) : null;   // 模擬用：&twist=ice|weather|lost&weather=fog|star|wind
@@ -1000,14 +1029,18 @@ function drawSpells(){
       $('wv-lv').textContent = 'Lv ' + S.lv;
       $('wv-xpbar').style.width = Math.min(100, S.xp / E.xpNeed(S.lv) * 100) + '%';
     }
-    function renderTime() {
+    let timeKey = '', bossKey = '';   // 每格都會叫到，內容沒變就不碰畫面
+    function renderTime(force) {
       const t = kc ? Math.max(0,kc.show) : S.t;   // 劇情殺演出中計時停在第 30 波
+      const key = Math.floor(t) + '|' + S.boards + '|' + Wave.waveOf(t) + '|' + !!S.tut + '|' + !!runOpts.door; if (!force && key === timeKey) return; timeKey = key;
       $('wv-timer').innerHTML = T('wave.hud.timer', { time: Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') }) + '<small>' + T('wave.hud.board', { n: S.boards + 1 }) + '</small>';
       $('wv-wavetip').textContent = runOpts.door ? T('echo.gate') : S.tut ? T('wave.hud.tutWave', { n: Wave.waveOf(t) }) : T('wave.hud.wave', { n: Wave.waveOf(t) });
     }
-    function renderBoss() {
-      const el = $('wv-bossbar'), b = S && S.mons.find(m => m.boss && m.hp > 0);
-      if (kc && kc.t >= KC.land && kc.t < KC.run) { el.classList.add('show'); $('wv-bossname').textContent = T('wave.boss.unknown'); $('wv-bossfill').style.width = '100%'; return; }
+    function renderBoss(force) {
+      const b = S && S.mons.find(m => m.boss && m.hp > 0), king = !!(kc && kc.t >= KC.land && kc.t < KC.run);
+      const key = king ? 'king' : b ? b.name + '|' + b.hp + '|' + b.maxHp : ''; if (!force && key === bossKey) return; bossKey = key;
+      const el = $('wv-bossbar');
+      if (king) { el.classList.add('show'); $('wv-bossname').textContent = T('wave.boss.unknown'); $('wv-bossfill').style.width = '100%'; return; }
       if (!b) { el.classList.remove('show'); return; }
       el.classList.add('show'); $('wv-bossname').textContent = b.name; $('wv-bossfill').style.width = (Math.max(0, b.hp) / b.maxHp * 100) + '%';
     }
@@ -1018,7 +1051,7 @@ function drawSpells(){
     }
     function renderSkills() {
       ['wv-skills', 'wv-pause-skills'].forEach(id => {
-        const box = $(id); box.innerHTML = chipsHtml();
+        const box = $(id); box.innerHTML = chipsHtml(); stale();
         box.querySelectorAll('.wv-chip').forEach(c => c.addEventListener('click', () => {
           const sid = c.dataset.id, pid = c.dataset.pid, rid = c.dataset.rid;
           toast(sid ? T('wave.info.skill', { name: E.sname(sid), trig: TRIG[SKILLS[sid].trig], lv: S.evo[sid] ? T('wave.chip.evo') : 'Lv' + S.skills[sid], desc: E.sdesc(sid, S.skills[sid]) + (S.rn && S.rn.set[sid] ? T('rune.odds.short', { p: Math.round(E.runeOdds(sid) * 100) }) : '') }) : rid ? T('wave.info.rare', { name: RARE[rid].name, desc: RARE[rid].desc }) : T('wave.info.passive', { name: PASSIVES[pid].name, lv: S.passives[pid], desc: PASSIVES[pid].desc(S.passives[pid]) }));
@@ -1054,6 +1087,7 @@ function drawSpells(){
       const crop = Math.max(0, Math.min(Math.round(cv.offsetHeight * 0.15), full - avail)); if (crop) { cv.style.marginTop = -crop + 'px'; avail += crop; }
       cropTop = cv.offsetHeight ? Math.ceil(crop / cv.offsetHeight * H) : 0;
       wrap.style.width = Math.max(200, Math.min(full, avail)) + 'px';
+      stale();
     }
     window.addEventListener('resize', fitBoard);
 
@@ -1307,7 +1341,7 @@ function drawSpells(){
           flash(list,c);
           const spell=addSpell(key,list,c);
           const dest=stagePt(x,y);
-          spell.targets.push([dest.x,dest.y]);
+          spell.targets.push([dest.x-geo.x,dest.y-geo.y]);
         },
         boltStage: (x1, y1, x2, y2, color, size, delay) => shotFx(x1, y1, x2, y2, color, size, delay),
         burst: (x, y, c, ring, n, reach) => chipBurst(x, y, c, Math.round(n * 0.4) + 10, Math.min(44, reach * 0.45)),   // 12/2 碎屑風
@@ -1346,8 +1380,8 @@ function drawSpells(){
         },
       };
     }
-    // 特效暖身（12/24）：Windows 的顯示卡第一次畫某種發光、陰影、漸層，要先花 0.15～0.35 秒準備，玩到一半才準備就會一頓一頓。
-    // 開局怪物還沒到之前，用幾乎看不見的透明度把格子、光彈、施法圖案都先畫一遍；整個網頁只做一次。
+    // 暖身（12/24）：格子的發光、陰影樣式第一次出現時顯示卡要準備，開局先用幾乎看不見的透明度畫一遍；整個網頁只做一次。
+    // 光彈和施法圖案已改由處理器畫，不用暖。
     let warmed = false;
     function warmFx() {
       if (warmed) return; warmed = true;
@@ -1357,11 +1391,13 @@ function drawSpells(){
       const cell = c => `<div class="wv-cell ${c}" style="width:40px">5</div>`;
       put($('wv-board').children[0], 'left:4px;top:4px;width:160px;display:flex;flex-wrap:wrap;z-index:1', ['selected', 'peer', 'same given', 'glow', 'ping', 'glow ping', 'stomp', 'clash', 'loaf', 'sp-gold', 'selected glow'].map(cell).join(''));
       put($('wv-fx'), 'left:50%;top:40%;width:160px;margin-left:-80px', '<span class="wv-chip fire">5</span><span class="wv-chip passive evo fire">5</span><div class="wv-hearts"><span class="wv-hpbar"><i style="width:60%"></i></span></div>' +
-        '<div class="wv-board flip-in">' + cell('wrong') + cell('given') + '</div><div class="wv-board flip-out">' + cell('') + cell('given') + '</div><div class="wv-board-wrap hit" style="height:40px"></div>' +
-        '<div class="bolt" style="position:relative;transform:rotate(20deg)"><div class="tail"></div><div class="head"></div></div>' +
-        '<i class="pxchip" style="position:relative;display:block;width:6px;height:6px;background:#ffd84d;transform:rotate(20deg)"></i>' +
-        '<div class="ring" style="position:relative;width:30px;height:30px;border-color:#ffd84d"></div><div class="beam" style="position:relative;width:60px;transform:rotate(20deg)"></div>');
-      if (!calm()) ['laser', 'chain', 'ice', 'blast', 'hole', 'poison', 'meteor', 'bolt'].forEach(k => { const f = addSpell(k, [0, 1, 2], '#ffd84d'); f.warm = true; f.t = S.t - 0.2; f.targets = [[f.x + 30, f.y - 60]]; });
+        '<div class="wv-board flip-in">' + cell('wrong') + cell('given') + '</div><div class="wv-board flip-out">' + cell('') + cell('given') + '</div><div class="wv-board-wrap hit danger" style="height:40px"></div>');
+      // 升級／寶箱／符文卡片：第一次跳出來要載入中文粗體字和符文小圖，會停約 0.4 秒，也先畫一遍（用真的字和圖才算數）
+      const R = root.Rune, D = SKILLS.bolt, ic = Object.keys(R.COLOR).map(r => `<img class="runeic" src="${R.icon(r)}" alt="">`).join('');
+      const ch = (tag, pic) => `<button class="wv-choice" tabindex="-1" style="--c:#ffd84d">${pic}<span class="tag">${tag}</span><span class="nm">${D.name}</span><span class="new">${tag}</span><span class="lvt">${tag}</span><div class="ds">${T('wave.card.healDesc')}</div></button>`;
+      const lay = document.createElement('div'); lay.className = 'wv-layer show'; lay.setAttribute('aria-hidden', 'true'); lay.style.cssText = 'opacity:.02;pointer-events:none';
+      lay.innerHTML = [['', 'wave.lvup.title', ''], ['chestcard', 'wave.chest.title', ''], ['chestcard runecard', 'rune.pick.title', ic]].map(([k, h, pic]) => `<div class="wv-card ${k}"><h1>${T(h)}</h1><p>${T('wave.lvup.pickOne')}</p><div class="wv-choices">${ch(T('wave.card.rareTag'), pic)}</div><button class="wv-btn wv-sub" tabindex="-1">${T('common.continue')}</button></div>`).join('');
+      document.body.appendChild(lay); setTimeout(() => lay.remove(), 700);
     }
     function start(o) {
       o = o || {};
@@ -1369,7 +1405,7 @@ function drawSpells(){
       Wave.normalize(g);
       runOpts = o;
       folId = g.follower && root.ResArt && root.ResArt.ids.includes(g.follower) ? g.follower : null;   // 12/4 煦恩選 A：跟班跟在主角後面
-      hideLayers(); clearFx();
+      hideLayers(); clearFx(); pace = 16; lite = false; stageDt = 0;
       ended = false; lastSnapWave = 1; fightTrack = 'wave'; $('wv-pause').style.visibility = '';
       resBefore = root.Town ? root.Town.residentTotal(g) : 0;
       const bonus = o.tut ? {} : Wave.bonusOf(root.Town ? root.Town.runBonus(g) : {});
@@ -1386,7 +1422,7 @@ function drawSpells(){
       document.body.classList.add('wv-on');
       root.Stats.mark('board'); if (!o.tut && !o.kingDemo) root.Stats.runStart();
       ctx.show('screen-wave');
-      renderPad(); renderTop(); renderSkills(); renderUlt(); renderBoss(); renderBoard(); renderTime();
+      renderPad(); renderTop(); renderSkills(); renderUlt(); renderBoss(true); renderBoard(); renderTime(true);
       fitBoard(); setTimeout(fitBoard, 50);
       warmFx();
       hype(false);
@@ -1401,14 +1437,19 @@ function drawSpells(){
     let last = 0;
     // （測試）&debug&spd=3：遊戲 3 倍速（每格畫面多走幾步），邊看邊測用；正式網址沒有 debug 不會生效（12/3）
     const SPD = (() => { const s = location.search, v = Math.round(+new URLSearchParams(s).get('spd')); return /[?&]debug/.test(s) && v > 1 ? Math.min(v, 8) : 1; })();
+    // 省力模式：最近平均每格超過 24 毫秒（電腦跑不動）時，舞台改成最多每秒約 30 格；規則、操作、光彈照原速。每局重新判斷，順的電腦不會觸發
+    let pace = 16, lite = false, stageAt = 0, stageDt = 0;
     function loop(now) {
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000) || 0); last = now;
+      const gap = now - last, dt = Math.min(0.05, Math.max(0, gap / 1000) || 0); last = now;
+      if (gap > 0 && gap < 1000 && !document.hidden) { pace += (Math.min(gap, 100) - pace) * 0.03; if (pace > 24) lite = true; }
       try {
         if (E && active()) {
           if (S.count.cell) root.Stats.mark('cell');   // 填對第一格（記過就直接返回）
           if (kc && !kc.ended) { if (!S.paused && !busy()) kingStep(dt); }
           else if (!ended && !S.over && !S.paused && !S.choosing && !busy() && !(cine && cine.k === 'rune')) for (let k = 0; k < SPD && E && !S.over && !S.choosing && !ended; k++) E.step(dt);
-          if (E) { draw(S.paused ? 0 : dt * SPD); drawSpells(); renderTime(); renderBoss(); }   // 暫停時碎屑也停住
+          stageDt += S.paused ? 0 : dt * SPD;
+          if (E && (!lite || now - stageAt > 28)) { draw(stageDt); stageDt = 0; stageAt = now; }
+          if (E) { drawSpells(); renderTime(); renderBoss(); }   // 暫停時碎屑也停住
         }
       } catch (err) { console.error(err); }
       requestAnimationFrame(loop);
