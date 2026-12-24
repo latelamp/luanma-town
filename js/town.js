@@ -15,7 +15,7 @@
   ];
   const BOSS = 3;               // MONSTERS 裡魔王的編號（迷宮守門怪借用它的三段變身）
   const STARTER = { scan: 2, bomb: 0, freeze: 0, heal: 0 }; // 舊存檔的道具庫存，留著不用
-  const BONUS = { hp: 20, qhp: 20, boardStop: 1, slowT: 5, battery: 10, clock: 0.03, net: 0.05, hunter: 0.08 };
+  const BONUS = { hp: 20, qhp: 20, boardStop: 1, slowT: 5, battery: 10, clock: 0.03, net: 0.05, hunter: 0.08, rune: 0.03 };
 
   // ===== 居民（11/24 小鎮改版；11/25 改綁店）：打倒過的怪物、對應的店也好了，才住進小鎮，隻數直接從 game.dex 打倒次數算，不另存 =====
   const RES_STEP = 100, RES_MAX = 12;           // 店條件達成後：第 1 隻首殺就有，之後每多打倒 100 隻同種再多 1 隻，每種最多 12 隻
@@ -164,6 +164,7 @@
     { id: 'hunter', name: T('bench.hunter.name'), text: T('bench.hunter.text'), costs: [10, 20, 35, 55, 80] },   // 12/2 第四批：取代預熱大招
     { id: 'dice', name: T('bench.dice.name'), text: T('bench.dice.text'), costs: [20, 45, 80] },
   ];
+  if (root.Rune && root.Rune.on()) BENCH.push({ id: 'rune', name: T('bench.rune.name'), text: T('bench.rune.text'), costs: [10, 20, 35, 55, 80] });   // 12/23 煦恩：符文機率發動，在工作台升級（符文沒開就不出現）
   const benchLv = (g, id) => Math.max(0, Math.floor((g.bench && g.bench[id]) || 0));
   const benchDef = id => BENCH.find(b => b.id === id);
   // 下一級價格（滿級＝0）
@@ -193,6 +194,7 @@
       speed: Math.max(0.5, 1 - BONUS.clock * benchLv(g, 'clock')),                                   // 怪物速度倍率
       shardMul: BONUS.net * benchLv(g, 'net'),                                                       // 碎片網：帶回的碎片多幾成
       eliteDmg: BONUS.hunter * benchLv(g, 'hunter'),                                                 // 菁英獵人：打菁英怪／亂碼之王的傷害多幾成
+      runeLuck: BONUS.rune * benchLv(g, 'rune'),                                                    // 符文共鳴：符文發動機率多幾成
     };
   }
 

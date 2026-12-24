@@ -1214,7 +1214,7 @@
       const r = st === 'broken' ? Town.repair(game, i) : Town.doQuest(game, i);
       if (!r.ok) { toast(r.reason === 'shards' ? POOR : T('common.notNow')); return; }
       Sound.play('coin'); closeSheet();
-      if (st === 'broken') { sfx.fixAt[i] = nowT(); toast(T('shop.repaired', { name: sh.name, fix: sh.fix }), 2400, true); afterToasts(maybePeek); }
+      if (st === 'broken') { Stats.mark('shop'); sfx.fixAt[i] = nowT(); toast(T('shop.repaired', { name: sh.name, fix: sh.fix }), 2400, true); afterToasts(maybePeek); }
       else { sfx.questAt[i] = nowT(); toast(T('shop.questDone', { name: sh.name, fix: sh.qfix }), 2400, true); }
       renderTown();
       setTimeout(playNewResidents, 1200);   // 店好了，等著回家的居民出現
@@ -1344,6 +1344,7 @@
       { name: T('stats.speed'), unit: '%', rows: [row(T('bench.clock.name'), Math.round(TB.clock * 100 * lv('clock')), T('stats.tag.bench'))] },
       { name: T('stats.shard'), unit: '%', rows: [row(T('bench.net.name'), Math.round(TB.net * 100 * lv('net')), T('stats.tag.bench'))] },
       { name: T('stats.elite'), unit: '%', rows: [row(T('bench.hunter.name'), Math.round(TB.hunter * 100 * lv('hunter')), T('stats.tag.bench'))] },
+      ...(Rune.on() ? [{ name: T('stats.rune'), unit: '%', rows: [row(T('bench.rune.name'), Math.round(TB.rune * 100 * lv('rune')), T('stats.tag.bench'))] }] : []),
       { name: T('stats.rare'), unit: '', note: T('stats.rare.note'), rows: [row(Town.SHOPS[2].name, R[2] ? 1 : 0, T('stats.tag.town'))] },
       { name: T('stats.unlock'), unit: '', note: T('stats.unlock.note'), rows: [row(T('stats.shopQuest', { shop: Town.SHOPS[2].name }), Q[2] ? 1 : 0, T('stats.tag.town'))] },
     ].map(s => { s.rows = s.rows.filter(Boolean); return s; });
@@ -1647,6 +1648,10 @@
   }
   $('#btn-calm').addEventListener('click', () => { game.calm = !game.calm; save(); renderCalm(); toast(game.calm ? T('settings.toast.calmOn') : T('settings.toast.calmOff')); });
   renderCalm();
+  // 匿名遊玩統計的開關（12/23，js/stats.js）；除錯網址、不能存檔時沒有統計，就不顯示
+  function renderStats() { $('#row-stats').classList.toggle('hidden', !!Stats.off); $('#btn-stats').textContent = T('settings.stats', { state: Stats.isOn() ? T('common.on') : T('common.off') }); }
+  $('#btn-stats').addEventListener('click', () => { Sound.play('tap'); Stats.setOn(!Stats.isOn()); renderStats(); toast(T(Stats.isOn() ? 'settings.toast.statsOn' : 'settings.toast.statsOff')); });
+  renderStats();
   $('#btn-lang').addEventListener('click', () => { Sound.play('tap'); I18N.set(I18N.next()); });
   $('#btn-report').addEventListener('click', () => { Sound.play('tap'); Report.open(); });
   $('#btn-lesson').addEventListener('click', () => { Sound.play('tap'); Spirit.lesson(r => { game.spirit.sudokuLesson = r; save(); }); });
@@ -1750,7 +1755,7 @@
   if (isDebug && !/[?&]title\b/.test(location.search)) enterGame();
   else {
     $('#title-screen').classList.remove('hidden');
-    $('#btn-title-go').addEventListener('click', () => { Sound.play('tap'); enterGame(); });
+    $('#btn-title-go').addEventListener('click', () => { Sound.play('tap'); Stats.mark('start'); enterGame(); });
     document.querySelectorAll('.title-lang-btn').forEach(b => {   // 12/21 開始畫面選語言
       const on = b.dataset.lang === I18N.lang;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');

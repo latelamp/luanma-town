@@ -79,6 +79,7 @@
   // 每個角色一組主角配色（頭髮 H、衣服 C；像素圖共用）
   // 每種怪的配色與發光眼睛（規則在 wave.js 的 KINDS）
   const LOOK = {
+    frost: { pal: { K: '#000', M: '#6fb8e8', L: '#e0f6ff', D: '#2a5a8a', W: '#fff', P: '#a8dcff', F: '#ffffff' }, eye: '#e0f6ff' },
     slime: { pal: PAL.slime, eye: '#b8ff4a' }, bat: { pal: PAL.bat, eye: '#ff4ad8' }, cube: { pal: PAL.cube, eye: '#ff8a2a' }, can: { pal: PAL.can, eye: '#ffe84a' },
     elite1: { pal: PAL.slimeDark, eye: '#ff4a3a' }, boss1: { pal: PAL.canDark, eye: '#ff5a3a' }, boss2: { pal: PAL.cubeDark, eye: '#ff3a3a' }, big: { pal: PAL.boss, eye: '#ff2a2a' },
   };
@@ -99,6 +100,7 @@
         <div class="wv-banner" id="wv-banner"></div>
         <div class="wv-bossbar" id="wv-bossbar"><b id="wv-bossname"></b><span><i id="wv-bossfill"></i></span></div>
         <div class="wv-wavetip" id="wv-wavetip">${T('wave.hud.wave1')}</div>
+        <div class="wv-twist hidden" id="wv-twist"></div>
       </div>
       <div class="wv-skills-wrap"><div class="wv-skills" id="wv-skills"></div><span class="wv-skills-more" id="wv-skills-more" aria-hidden="true"></span></div>
       <div class="wv-board-wrap" id="wv-board-wrap"><div class="wv-board" id="wv-board"></div></div>
@@ -110,6 +112,7 @@
       <div class="wv-toast" id="wv-toast"></div>
       <div class="wv-layer" id="wv-levelup"><div class="wv-card"><h1 id="wv-lvup-title">${T('wave.lvup.title')}</h1><p style="text-align:center">${T('wave.lvup.pickOne')}</p><div class="wv-choices" id="wv-choices"></div><button class="wv-btn wv-sub wv-reroll" id="wv-reroll"></button></div></div>
       <div class="wv-layer" id="wv-chest"><div class="wv-card chestcard"><h1>${T('wave.chest.title')}</h1><p style="text-align:center">${T('wave.chest.pick')}</p><div class="wv-choices" id="wv-chest-choices"></div></div></div>
+      <div class="wv-layer" id="wv-rune"><div class="wv-card chestcard runecard"><h1>${T('rune.pick.title')}</h1><div class="wv-choices" id="wv-rune-choices"></div><div class="runetip" id="wv-rune-tip" aria-live="polite"></div></div></div>
       <div class="wv-layer" id="wv-paused"><div class="wv-card"><h1>${T('wave.pause.title')}</h1>
         <div id="wv-pause-skills" class="wv-skills" style="justify-content:center"></div>
         <div class="wv-row-btns" style="margin-top:12px"><button class="wv-btn wv-sub" id="wv-sfx">${T('wave.pause.sfx0')}</button><button class="wv-btn wv-sub" id="wv-bgm">${T('wave.pause.bgm0')}</button></div>
@@ -272,7 +275,7 @@
     const nowS = () => performance.now() / 1000;
     function playCine(k, show) {
       if (calm() || (k === 'lv' && nowS() - lastPick < 1.2)) { cine = null; show(); return; }   // 寶箱連開的升級不再每次冒光柱
-      cine = { k, t: 0, dur: k === 'lv' ? PILLAR_T : CHEST_T, show, pts: [], popped: false };
+      cine = { k, t: 0, dur: k === 'lv' ? PILLAR_T : k === 'rune' ? RUNE_T : CHEST_T, show, pts: [], popped: false };
     }
     // 進化後第一次出招：畫面暗一下、跳出招式名字（12/2 煦恩選 B＋C）
     function drawEvoC(dt) {
@@ -291,7 +294,7 @@
     function drawCine(dt) {
       if (!cine) return;
       const c = cine; c.t += dt; const p = Math.min(1, c.t / c.dur);
-      if (c.k === 'lv') drawPillar(c, p, dt); else drawChestOpen(c, p, dt);
+      if (c.k === 'lv') drawPillar(c, p, dt); else if (c.k === 'rune') drawRuneGet(c, p); else drawChestOpen(c, p, dt);
       if (c.t >= c.dur) { cine = null; c.show(); }
     }
     function drawPillar(c, p, dt) {
@@ -302,7 +305,24 @@
       const rp = Math.min(1, p / 0.5), rw = Math.round(6 + 16 * rp); g2.globalAlpha = 1 - rp; g2.fillStyle = '#ffd84d'; g2.fillRect(x - rw, GROUND, rw * 2, 1); g2.fillRect(x - rw + 3, GROUND + 1, rw * 2 - 6, 1); g2.globalAlpha = 1;   // 腳下的光圈
       if (p < 0.8 && Math.random() < 0.7) c.pts.push({ x: x + (Math.random() - 0.5) * 14, y: GROUND - Math.random() * 6, v: 25 + Math.random() * 30, t: 0 });
       c.pts.forEach(q => { q.t += dt; q.y -= q.v * dt; g2.fillStyle = q.t * 4 % 1 < 0.5 ? '#ffffff' : '#ffd84d'; g2.fillRect(Math.round(q.x), Math.round(q.y), 1, 1); });
-      if (p > 0.2) { const u = Math.min(1, (p - 0.2) / 0.15); g2.globalAlpha = p > 0.85 ? 1 - (p - 0.85) / 0.15 : 1; pxText('LV UP', x, 4 + Math.round((1 - u) * 6), '#ffd84d', 1); g2.globalAlpha = 1; }
+      if (p > 0.2) { const u = Math.min(1, (p - 0.2) / 0.15); g2.globalAlpha = p > 0.85 ? 1 - (p - 0.85) / 0.15 : 1; pxText('LV UP', x, Math.max(4, cropTop + 2) + Math.round((1 - u) * 6), '#ffd84d', 1); g2.globalAlpha = 1; }
+    }
+    // 拿到符文：寶石飛進主角的平板，跳出新招的名字
+    const RUNE_T = 1.15;
+    function drawRuneGet(c, p) {
+      const o = c.o, col = root.Rune.COLOR[o.r], q = Math.min(1, p / 0.35), e = q * q, cw = W * SCALE, x = (W / 2 - 11) + (HERO_X + 2 - W / 2) * e, y = 10 + 18 * e - Math.sin(q * Math.PI) * 6;
+      g2.globalAlpha = 0.45; g2.fillStyle = '#000'; g2.fillRect(-4, -4, W + 8, H + 8); g2.globalAlpha = 1;
+      if (q < 1) { root.Rune.drawIcon(g2, o.r, Math.round(x), Math.round(y), q < 0.6 ? 2 : 1); return; }
+      if (!c.popped) { c.popped = true; snd({ ice: 'freeze', fire: 'hitBomb', wind: 'whoosh' }[o.r]); }
+      const u = (p - 0.35) / 0.65, ring = Math.round(8 + u * 60); g2.globalAlpha = Math.max(0, 0.8 - u); g2.fillStyle = col;
+      for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; g2.fillRect(Math.round(HERO_X + 4 + Math.cos(a) * ring), Math.round(34 + Math.sin(a) * ring * 0.6), 3, 3); }
+      g2.globalAlpha = 1; g2.save(); g2.setTransform(1, 0, 0, 1, 0, 0);
+      const slide = Math.max(0, 1 - u / 0.2), by = Math.round(H * SCALE * 0.2), bh = Math.round(H * SCALE * 0.36);
+      g2.fillStyle = '#000'; g2.fillRect(0, by, cw, bh); g2.fillStyle = col; g2.fillRect(0, by, cw, 4); g2.fillRect(0, by + bh - 4, cw, 4);
+      g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      g2.font = `900 ${Math.round(bh * 0.18)}px -apple-system, "PingFang TC", sans-serif`; g2.fillStyle = '#e8e0f0'; g2.fillText(SKILLS[o.id].name + ' ＋ ' + root.Rune.NAME[o.r], cw / 2 + slide * cw * 0.6, by + bh * 0.28);
+      g2.font = `900 ${Math.round(bh * 0.36)}px -apple-system, "PingFang TC", sans-serif`; g2.fillStyle = col; g2.fillText(root.Rune.FORM[o.id][o.r][0], cw / 2 + slide * cw * 0.75, by + bh * 0.64);
+      g2.restore();
     }
     function drawChestOpen(c, p, dt) {
       const M = MAPS.chest, Pl = PAL.chest, x0 = Math.round(W / 2 - 5), y0 = GROUND - 8, POP = 0.35;
@@ -717,6 +737,8 @@ function drawSpells(){
         map.forEach((row, r) => { for (let c = 0; c < w; c++) if (row[c] !== '.') { g2.fillStyle = row[c] === 'w' ? '#ffd6df' : '#ff5f7e'; g2.fillRect(x0 + c, y0 + r, 1, 1); } });
         g2.globalAlpha = 1;
       });
+      if (S.rn) root.Rune.paint(g2, S, W, GROUND, calm());
+      if (S.tw) root.Twist.paint(g2, S, W, GROUND, calm());
       // 時間變慢（鐘錶店任務）：舞台蓋一層淡藍、主角頭上一個小時鐘
       if (S.slowLeft > 0) {
         g2.globalAlpha = 0.14 + 0.06 * Math.sin(S.t * 6); g2.fillStyle = '#7fe9ff'; g2.fillRect(-4, -4, W + 8, H + 8); g2.globalAlpha = 1;
@@ -822,7 +844,7 @@ function drawSpells(){
       drawDmgs(dt || 0);
       g2.textAlign = 'center'; g2.font = 'bold 7px Consolas, "SF Mono", Menlo, monospace';
       S.pops.forEach(q => {
-        g2.globalAlpha = 1 - q.t / 0.8; const qy = Math.round(q.y - q.t * 10); g2.fillStyle = '#000';
+        g2.globalAlpha = 1 - q.t / 0.8; const qy = Math.max(cropTop ? cropTop + 7 : -99, Math.round(q.y - q.t * 10)); g2.fillStyle = '#000';
         [[-0.6, 0], [0.6, 0], [0, -0.6], [0, 0.6], [0.6, 0.6]].forEach(o => g2.fillText(q.text, q.x + o[0], qy + o[1]));
         g2.fillStyle = q.color; g2.fillText(q.text, q.x, qy); g2.globalAlpha = 1;
       });
@@ -923,6 +945,7 @@ function drawSpells(){
         if ($('wv-pad').children.length !== n + 1) renderPad();
         for (let i = 0; i < n * n; i++) { const c = document.createElement('button'); c.className = 'wv-cell'; c.addEventListener('click', () => tapCell(i)); el.appendChild(c); }
       }
+      renderTwist();
       const sel = S.sel, sr = Math.floor(sel / n), sc = sel % n;
       const sv = sel >= 0 && S.val[sel] === S.sol[sel] ? S.val[sel] : S.pick;
       [...el.children].forEach((c, i) => {
@@ -933,21 +956,26 @@ function drawSpells(){
         if (col === n - 1) cls.push('last-c'); if (r === n - 1) cls.push('last-r');
         if (S.given[i]) cls.push('given');
         if(i===S.loaf) cls.push('loaf');
+        const tw = S.tw, fog = !!tw && tw.fog.has(i);
+        if (tw) { if (i in tw.ice) cls.push('tw-ice'); if (fog) cls.push('tw-fog'); if (tw.star && tw.star.i === i) cls.push('tw-star'); const lost = !!tw.lost && tw.lost.i === i; if (lost) cls.push('tw-lost'); c.style.setProperty('--tw', lost ? root.Twist.pic(tw.lost.who) : 'none'); }
         if (S.sp && S.sp[i]) cls.push('sp-' + S.sp[i]);   // 9×9 特殊格（12/2）
         const ok = S.val[i] === S.sol[i];
         if (sel >= 0 && i !== sel && (r === sr || col === sc || (Math.floor(r / S.br) === Math.floor(sr / S.br) && Math.floor(col / S.bc) === Math.floor(sc / S.bc)))) cls.push('peer');
-        if (sv && ok && S.val[i] === sv) cls.push('same');
+        if (sv && ok && !fog && S.val[i] === sv) cls.push('same');
         if (i === sel) cls.push('selected');
         if (c.classList.contains('glow')) cls.push('glow');
         if (c.classList.contains('ping')) cls.push('ping');
         if (c.classList.contains('stomp')) cls.push('stomp');
         c.className = cls.join(' ');
-        if (ok) c.textContent = S.val[i];
+        if (fog) c.textContent = '';
+        else if (ok) c.textContent = S.val[i];
         else if (S.notes[i].size) c.innerHTML = '<div class="wv-notes">' + Array.from({ length: S.n }, (_, j) => j + 1).map(k => '<i>' + (S.notes[i].has(k) ? k : '') + '</i>').join('') + '</div>';
         else c.textContent = '';
       });
     }
-    const canInput = () => E && !ended && !S.over && !S.paused && !S.choosing && !busy();
+    const TWQ = /[?&]debug\b/.test(root.location.search) ? new URLSearchParams(root.location.search) : null;   // 模擬用：&twist=ice|weather|lost&weather=fog|star|wind
+    function renderTwist() { const el = $('wv-twist'); el.classList.toggle('hidden', !S || !S.tw); if (!S || !S.tw) return; const L = root.Twist.label(S.tw), h = `<b style="color:${L.color}">${L.name}</b><span>${L.rule}</span>`; if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
+    const canInput = () => E && !(cine && cine.k === 'rune') && !ended && !S.over && !S.paused && !S.choosing && !busy();
     function tapCell(i) {
       if (!canInput()) return;
       S.keySel = false;
@@ -984,7 +1012,7 @@ function drawSpells(){
       el.classList.add('show'); $('wv-bossname').textContent = b.name; $('wv-bossfill').style.width = (Math.max(0, b.hp) / b.maxHp * 100) + '%';
     }
     function chipsHtml() {
-      return Object.keys(S.skills).map(k => `<span class="wv-chip${S.evo[k] ? ' evo' : ''}" data-id="${k}" style="--c:${SKILLS[k].color}"><i></i>${E.sname(k)}<em>${S.evo[k] ? T('wave.chip.evo') : Wave.TRIG_SHORT[SKILLS[k].trig] + ' ' + S.skills[k]}</em></span>`).join('') +   // 12/4 煦恩：小牌子只寫宮／列／行
+      return Object.keys(S.skills).map(k => `<span class="wv-chip${S.evo[k] ? ' evo' : ''}" data-id="${k}" style="--c:${S.rn && S.rn.set[k] ? root.Rune.COLOR[S.rn.set[k]] : SKILLS[k].color}"><i></i>${E.sname(k)}<em>${S.evo[k] ? T('wave.chip.evo') : Wave.TRIG_SHORT[SKILLS[k].trig] + ' ' + S.skills[k]}</em></span>`).join('') +   // 12/4 煦恩：小牌子只寫宮／列／行
         Object.keys(S.passives).map(k => `<span class="wv-chip passive" data-pid="${k}" style="--c:${PASSIVES[k].color}"><i></i>${PASSIVES[k].name}<em>${S.passives[k]}</em></span>`).join('') +
         Object.keys(S.rare).map(k => `<span class="wv-chip passive evo${k === 'revive' && S.reviveUsed ? ' used' : ''}" data-rid="${k}" style="--c:${RARE[k].color}"><i></i>${RARE[k].name}<em>${T('wave.chip.rare')}</em></span>`).join('');
     }
@@ -993,7 +1021,7 @@ function drawSpells(){
         const box = $(id); box.innerHTML = chipsHtml();
         box.querySelectorAll('.wv-chip').forEach(c => c.addEventListener('click', () => {
           const sid = c.dataset.id, pid = c.dataset.pid, rid = c.dataset.rid;
-          toast(sid ? T('wave.info.skill', { name: E.sname(sid), trig: TRIG[SKILLS[sid].trig], lv: S.evo[sid] ? T('wave.chip.evo') : 'Lv' + S.skills[sid], desc: E.sdesc(sid, S.skills[sid]) }) : rid ? T('wave.info.rare', { name: RARE[rid].name, desc: RARE[rid].desc }) : T('wave.info.passive', { name: PASSIVES[pid].name, lv: S.passives[pid], desc: PASSIVES[pid].desc(S.passives[pid]) }));
+          toast(sid ? T('wave.info.skill', { name: E.sname(sid), trig: TRIG[SKILLS[sid].trig], lv: S.evo[sid] ? T('wave.chip.evo') : 'Lv' + S.skills[sid], desc: E.sdesc(sid, S.skills[sid]) + (S.rn && S.rn.set[sid] ? T('rune.odds.short', { p: Math.round(E.runeOdds(sid) * 100) }) : '') }) : rid ? T('wave.info.rare', { name: RARE[rid].name, desc: RARE[rid].desc }) : T('wave.info.passive', { name: PASSIVES[pid].name, lv: S.passives[pid], desc: PASSIVES[pid].desc(S.passives[pid]) }));
         }));
       });
       skillsMore();
@@ -1013,14 +1041,18 @@ function drawSpells(){
     }
     const RENDER = { board: renderBoard, top: renderTop, skills: renderSkills, ult: renderUlt };
 
+    let cropTop = 0;   // 舞台上緣被裁掉幾格（邏輯座標），浮字和 LV UP 不能畫進去
     // 盤面依剩下的高度縮放（手機 375×667 也要整個畫面放得下）
     function fitBoard() {
       if (!active()) return;
       const wrap = $('wv-board-wrap'), scr = $('screen-wave');
-      wrap.style.width = '100%';
+      wrap.style.width = '100%'; cv.style.marginTop = '';
       const full = wrap.offsetWidth, others = scr.offsetHeight - wrap.offsetHeight;
       const pad = parseFloat(getComputedStyle(scr.parentElement).paddingTop || 0) + parseFloat(getComputedStyle(scr.parentElement).paddingBottom || 0);
-      const avail = window.innerHeight - others - pad - 14;
+      let avail = window.innerHeight - others - pad - 4;
+      // 12/23 煦恩：盤面被壓太小。高度不夠時先把舞台上緣的磚牆裁掉一點，讓給盤面
+      const crop = Math.max(0, Math.min(Math.round(cv.offsetHeight * 0.15), full - avail)); if (crop) { cv.style.marginTop = -crop + 'px'; avail += crop; }
+      cropTop = cv.offsetHeight ? Math.ceil(crop / cv.offsetHeight * H) : 0;
       wrap.style.width = Math.max(200, Math.min(full, avail)) + 'px';
     }
     window.addEventListener('resize', fitBoard);
@@ -1042,7 +1074,7 @@ function drawSpells(){
           const warn = o.id === 'combo' ? T('card.warn.combo') : '';
           let ds = def.desc(o.unlock ? 1 : nl);
           if (warn) ds = ds.replace(T('card.warn.comboTail'), '');
-          b.innerHTML = `<span class="tag">${tag}</span><span class="nm">${def.name}</span>` +
+          b.innerHTML = `<span class="tag">${tag}</span><span class="nm">${def.name}${o.kind === 'skill' && S.rn && S.rn.set[o.id] ? ' ' + T('rune.card.now', { name: E.sname(o.id) }) : ''}</span>` +
             (o.lv ? `<span class="lvt">Lv ${o.lv} → ${nl}</span>` : `<span class="new">${T('wave.card.new')}</span>`) +
             `<div class="how">${how}</div><div class="ds">${ds}</div>` + (warn ? `<div class="warn">${warn}</div>` : '');
         }
@@ -1058,7 +1090,7 @@ function drawSpells(){
     }
     function showChest(offer) {
       const box = $('wv-chest-choices'); box.innerHTML = '';
-      const card = (tag, nm, ds, o) => { const b = document.createElement('button'); b.className = 'wv-choice'; b.style.setProperty('--c', '#ffd84d'); b.innerHTML = `<span class="tag">${tag}</span><span class="nm">${nm}</span><div class="ds">${ds}</div>`; b.addEventListener('click', () => { if (busy()) return; E.chestTake(o); }); box.appendChild(b); };
+      const card = (tag, nm, ds, o) => { const b = document.createElement('button'); b.className = 'wv-choice'; b.style.setProperty('--c', '#ffd84d'); b.innerHTML = `<span class="tag">${tag}</span><span class="nm">${nm}</span><div class="ds">${ds}</div>`; b.addEventListener('click', () => { if (busy() || nowS() - lastPick < 0.35) return; E.chestTake(o); }); box.appendChild(b); };
       const [two, evo, rare] = offer;
       card(T('wave.chest.up'), T('wave.chest.up3'), T('wave.chest.up3Desc'), two);
       if (evo.k) card(T('wave.chip.evo'), `${SKILLS[evo.k].name} → ${EVO[evo.k].name}`, EVO[evo.k].desc, evo); else card(T('wave.chest.up'), T('wave.chest.up1'), T('wave.chest.up1Desc'), evo);
@@ -1066,7 +1098,37 @@ function drawSpells(){
       $('wv-chest').classList.add('show');
       if (S.tut && !S.tutSeen.chest && ctx.spiritOn()) { S.tutSeen.chest = true; Spirit.talk([{ text: Spirit.LINES.waveTut.chest, hl: '#wv-chest-choices' }], null, { delay: 450 }); }
     }
-    function hideLayers() { ['wv-levelup', 'wv-chest', 'wv-paused', 'wv-result'].forEach(id => $(id).classList.remove('show')); }
+    // 符文三選一：卡片只留招名、連鎖、換掉哪一招；說明按住才出現在下面那一格（12/23 煦恩：小字太雜）
+    function showRune(offer) {
+      const box = $('wv-rune-choices'), tip = $('wv-rune-tip'), R = root.Rune; box.innerHTML = '';
+      const tells = [], hint = () => { tip.className = 'runetip'; tip.textContent = T('rune.pick.sub'); }; hint();
+      offer.forEach(o => {
+        const f = R.FORM[o.id][o.r], b = document.createElement('button'); b.className = 'wv-choice'; b.style.setProperty('--c', R.COLOR[o.r]);
+        const extra = o.chains.map(k => `<span class="chain">${T('rune.card.chain', { name: R.CHAIN[k][0] })}</span>`).join('') +
+          (o.old ? `<span class="warn">${T('rune.card.swap', { name: R.FORM[o.id][o.old][0] })}</span>` : !S.skills[o.id] ? `<span class="how">${T('rune.card.learn', { name: SKILLS[o.id].name })}</span>` : '');
+        b.innerHTML = `<img class="runeic" src="${R.icon(o.r)}" alt="" draggable="false"><span class="tag">${SKILLS[o.id].name} ＋ ${R.NAME[o.r]}</span><div class="nm">${f[0]}</div>` + (extra ? `<div class="ex">${extra}</div>` : '');
+        const tell = quiet => {
+          tip.className = 'runetip on'; tip.style.setProperty('--c', R.COLOR[o.r]);
+          tip.innerHTML = `<b>${f[0]}</b><span>${f[1]}</span>` + o.chains.map(k => `<span>${T('rune.card.chainInfo', { name: R.CHAIN[k][0], desc: R.CHAIN[k][1] })}</span>`).join('') + `<small>${T('rune.card.odds', { how: TRIG[SKILLS[o.id].trig], p: Math.round(E.runeOdds(o.id) * 100) })}</small>`;
+          if (quiet) return;
+          box.querySelectorAll('.held').forEach(x => x.classList.remove('held')); b.classList.add('held');
+        };
+        let tm = 0, held = false, x0 = 0, y0 = 0; const stop = () => { clearTimeout(tm); tm = 0; };
+        b.addEventListener('pointerdown', e => { held = false; x0 = e.clientX; y0 = e.clientY; stop(); tm = setTimeout(() => { held = true; tell(); }, 350); });
+        b.addEventListener('pointermove', e => { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) stop(); });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(k => b.addEventListener(k, stop));
+        tells.push(() => tell(true));
+        b.addEventListener('contextmenu', e => e.preventDefault());
+        b.addEventListener('mouseenter', () => { if (root.matchMedia('(hover:hover)').matches) tell(); });
+        b.addEventListener('focus', () => { if (b.matches(':focus-visible')) tell(); });
+        b.addEventListener('click', e => { const h = held; held = false; if (h && e.detail) return; if (busy()) return; E.runeTake(o); });   // 按住看說明，放開不算選
+        box.appendChild(b);
+      });
+      $('wv-rune').classList.add('show');
+      // 說明格先量好最長的那一則，按住不同卡片時整張才不會跳動
+      tip.style.minHeight = ''; const mh = Math.max(...tells.map(f => { f(); return tip.offsetHeight; })); tip.style.minHeight = mh + 1 + 'px'; hint();
+    }
+    function hideLayers() { ['wv-levelup', 'wv-chest', 'wv-rune', 'wv-paused', 'wv-result'].forEach(id => $(id).classList.remove('show')); }
 
     const charName = id => id === 'xiu' ? I18N.heroName(ctx.game() && ctx.game().name) : Wave.CHARS[id].name;
 
@@ -1088,6 +1150,7 @@ function drawSpells(){
       if (runOpts && runOpts.kingDemo) { setTimeout(() => exit('home'), 1200); return; }   // 重看劇情殺：不結算、不改存檔
       if (res.kingCine) g.wave.kingCine = true;   // 劇情殺看過了：之後到第 30 波就能跟亂碼之王打
       const door=!!runOpts.door, win=door && !!res.bigKills;
+      root.Stats.runEnd({ diff: res.diff, wave: res.wave, t: res.t, wrong: res.count.wrong, quit: !!res.quit, door });   // 匿名統計（js/stats.js）
       let diary=false;
       if(folId && S.written){
         const notes=g.wave.notes||(g.wave.notes={}), before=notes[folId]||0;
@@ -1103,7 +1166,7 @@ function drawSpells(){
       again.style.display=win || g.story.kingWait?'none':'';
       ctx.save();
       const c = res.count;
-      const top = Object.entries(res.dmg).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, d]) => (SKILLS[k] ? E.sname(k) : T('wave.result.ultSrc')) + ' ' + d).join(T('common.sep'));
+      const top = Object.entries(res.dmg).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, d]) => (SKILLS[k] ? E.sname(k) : k === 'steam' ? T('rune.chain.steam.name') : T('wave.result.ultSrc')) + ' ' + d).join(T('common.sep'));
       $('wv-res-title').textContent = res.kingCine ? T('wave.result.kingHit') : sum.isNew ? T('wave.result.newBest') : res.quit ? T('wave.result.quit') : T('wave.result.rest');
       const note = [res.kingCine && sum.isNew ? T('wave.result.noteBest') : '', sum.newHard ? T('wave.result.noteHard') : '', root.Town && root.Town.residentTotal(g) > resBefore ? T('wave.result.noteHome') : ''].filter(Boolean).join('　');
       if(door && !res.quit) $('wv-res-title').textContent=T(win?'echo.won':'echo.miss');
@@ -1134,6 +1197,7 @@ function drawSpells(){
       ended = true;
       const g = ctx.game();
       g.tut = 2; g.maze.unlocked = true; ctx.save();
+      root.Stats.mark('tut');
       banner(Spirit.LINES.tutEnd, '#ffd84d');
       bgm(null);
       setTimeout(() => exit(runOpts && runOpts.replay ? 'home' : 'tutDone'), 1400);
@@ -1229,7 +1293,7 @@ function drawSpells(){
           if (crit && !calm()) { flashes.push({ x, y: y + 6, t: 0 }); while (flashes.length > FLASH_MAX) flashes.shift(); }
           while (dmgs.length > DMG_MAX) dmgs.shift();
         },
-        launch: (list,x,y,c,size) => {
+        launch: (list,x,y,c,size, src) => {
           tone=c;
           if(calm()){pingCells(list,c);return}
           if(list.length===1){
@@ -1238,7 +1302,7 @@ function drawSpells(){
             boltFx(cellPt(list[0]),stagePt(x,y),c,size,0);
             return;
           }
-          const key=Object.keys(SKILLS).find(id=>SKILLS[id].color===c);
+          const key=Object.keys(SKILLS).find(id=>SKILLS[id].color===c)||(SKILLS[src]?src:'');
           if(!key)return;
           flash(list,c);
           const spell=addSpell(key,list,c);
@@ -1258,8 +1322,10 @@ function drawSpells(){
         flipOut: () => { const b = $('wv-board'); b.classList.remove('flip-in'); b.classList.add('flip-out'); },
         flipIn: () => { const b = $('wv-board'); b.classList.remove('flip-out'); void b.offsetWidth; b.classList.add('flip-in'); },
         levelUp: (offer, title) => playCine('lv', () => { if (S && S.choosing === 'lv') showLevelUp(offer, title); }),
-        chest: offer => playCine('chest', () => { if (S && S.choosing === 'chest') showChest(offer); }),
-        picked: () => { lastPick = nowS(); $('wv-levelup').classList.remove('show'); $('wv-chest').classList.remove('show'); },
+        rune: offer => playCine('chest', () => { if (S && S.choosing === 'rune') showRune(offer); }),
+        runeGot: o => { playCine('rune', () => { }); if (cine) cine.o = o; },   // 小寶箱：演完就繼續打
+        chest: (offer, rune) => { playCine(rune ? 'rune' : 'chest', () => { if (S && S.choosing === 'chest') showChest(offer); }); if (cine) cine.o = rune; },
+        picked: () => { lastPick = nowS(); $('wv-levelup').classList.remove('show'); $('wv-chest').classList.remove('show'); $('wv-rune').classList.remove('show'); },
         kill: m => {
           if (S && S.t - happyAt > 2.5) { happyAt = S.t; happyT = 0.45; }   // 打倒怪物開心一下（最多 2.5 秒一次）
           if (m.k.big && ctx.kingFirst && ctx.kingFirst()) { m.goHome = true; flees.push({ m, t0: S.t, x: m.x }); }   // 亂碼之王第一次被打倒：還是壞掉的樣子逃走，變回原樣留到主畫面演
@@ -1292,7 +1358,8 @@ function drawSpells(){
       const bonus = o.tut ? {} : Wave.bonusOf(root.Town ? root.Town.runBonus(g) : {});
       const char = o.tut ? 'xiu' : (Wave.charOwned(g, o.char) ? o.char : g.wave.char);
       runOpts = Object.assign({}, o, { char });
-      E = Wave.create({ diff: o.tut ? 'normal' : (o.diff || g.wave.diff), bonus, char, tut: !!o.tut, freeUlt: !!(ctx.freeUlt && ctx.freeUlt()), door: !!o.door, visit:o.tut||o.door||o.kingDemo?'':Wave.visit(g), kingCine: false,   /* 12/2 晚煦恩回報：測試存檔早就打倒過亂碼之王，第 30 波沒播劇情殺；正式玩家第 30 波前遇不到牠，所以只看「播過沒」 */ hooks: (hooksNow = hooks()) });
+      const runeOn = root.Rune.on();
+      E = Wave.create({ diff: o.tut ? 'normal' : (o.diff || g.wave.diff), bonus, char, tut: !!o.tut, freeUlt: !!(ctx.freeUlt && ctx.freeUlt()), door: !!o.door, visit:o.tut||o.door||o.kingDemo?'':Wave.visit(g), runes: TWQ && TWQ.get('runes') ? root.Rune.parse(TWQ.get('runes')) : runeOn ? {} : null, runeChest: runeOn, rush: runeOn, runeSure: !!(TWQ && TWQ.has('runesure')), twist: TWQ && TWQ.get('twist'), weather: TWQ && TWQ.get('weather'), kingCine: false,   /* 12/2 晚煦恩回報：測試存檔早就打倒過亂碼之王，第 30 波沒播劇情殺；正式玩家第 30 波前遇不到牠，所以只看「播過沒」 */ hooks: (hooksNow = hooks()) });
       S = E.S;
       if (!o.tut && !o.kingDemo && ctx.testEvo && ctx.testEvo()) Object.keys(Wave.EVO).forEach(k => E.evolve(k));   // （測試）開局就有六個進化技能
       if (o.kingDemo) { E.setTime(Wave.CFG.bossEvery * 6 - 0.3); E.opts.kingCine = true; S.queue = []; S.freePick = 0; }   // （測試）重看第 30 波劇情殺：直接跳到第 30 波尾，不存進度
@@ -1300,6 +1367,7 @@ function drawSpells(){
       if (!o.tut && !o.kingDemo && !o.door) { g.wave.live = Wave.snapshot(S); ctx.save(); }
       $('wv-pause').style.display = S.tut ? 'none' : '';   // 教學中沒有暫停鈕（12/2 煦恩）
       document.body.classList.add('wv-on');
+      root.Stats.mark('board'); if (!o.tut && !o.kingDemo) root.Stats.runStart();
       ctx.show('screen-wave');
       renderPad(); renderTop(); renderSkills(); renderUlt(); renderBoss(); renderBoard(); renderTime();
       fitBoard(); setTimeout(fitBoard, 50);
@@ -1319,8 +1387,9 @@ function drawSpells(){
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000) || 0); last = now;
       try {
         if (E && active()) {
+          if (S.count.cell) root.Stats.mark('cell');   // 填對第一格（記過就直接返回）
           if (kc && !kc.ended) { if (!S.paused && !busy()) kingStep(dt); }
-          else if (!ended && !S.over && !S.paused && !S.choosing && !busy()) for (let k = 0; k < SPD && E && !S.over && !S.choosing && !ended; k++) E.step(dt);
+          else if (!ended && !S.over && !S.paused && !S.choosing && !busy() && !(cine && cine.k === 'rune')) for (let k = 0; k < SPD && E && !S.over && !S.choosing && !ended; k++) E.step(dt);
           if (E) { draw(S.paused ? 0 : dt * SPD); drawSpells(); renderTime(); renderBoss(); }   // 暫停時碎屑也停住
         }
       } catch (err) { console.error(err); }
@@ -1337,8 +1406,8 @@ function drawSpells(){
     $('wv-bgm').addEventListener('click', () => { Sound.setMusic(!Sound.isMusicOn()); syncSoundBtns(); });
     $('wv-quit').addEventListener('click', () => { if (!E || ended) return; $('wv-paused').classList.remove('show'); S.paused = false; if (S.tut) { exit('home'); return; } E.end(true); });
     $('wv-reroll').addEventListener('click', () => { if (E && !busy()) E.reroll(); });
-    $('wv-res-town').addEventListener('click', () => { snd('tap'); exit('town'); });
-    $('wv-res-again').addEventListener('click', () => { snd('tap'); const o = runOpts; hideLayers(); start({ door:!!(o&&o.door), diff: o && o.diff, char: o && o.char }); });
+    $('wv-res-town').addEventListener('click', () => { snd('tap'); root.Stats.after('town'); exit('town'); });
+    $('wv-res-again').addEventListener('click', () => { snd('tap'); root.Stats.after('again'); const o = runOpts; hideLayers(); start({ door:!!(o&&o.door), diff: o && o.diff, char: o && o.char }); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && E && !ended && !S.over && !S.paused && !S.choosing) setPaused(true); });
     document.addEventListener('keydown', e => {
       if (!E || ended || !active() || busy() || cine || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1371,6 +1440,7 @@ function drawSpells(){
     function debugAfterStart(q) {
       if (!E) return;
       if (q.get('give')) q.get('give').split(',').forEach(x => { const [k, l] = x.split(':'); E.give(k, l === undefined ? 1 : +l); });
+      if (q.get('runes') || (q.has('runechest') && q.get('give'))) S.lvCount = 1;   // 符文模擬：開局就有三招，跳過「第一次解鎖」三選一
       if (q.get('evo')) q.get('evo').split(',').forEach(k => E.evolve(k));
       if (q.get('wave')) { E.setTime((Math.max(1, +q.get('wave')) - 1) * Wave.CFG.waveLen); if (S.want9) E.newBoard(); }   // 剛好是 9×9 波（第 15、20、25…）就直接給 9×9
       if (q.get('t')) E.setTime(+q.get('t'));
@@ -1406,7 +1476,7 @@ function drawSpells(){
   // ===== 快轉（?debug&sim=秒數&auto=每幾秒填一格）：沒有畫面，升級自動選第一張、寶箱照 cp（預設第一張）、大招充滿就放 =====
   function sim(secs, every, o) {
     o = o || {};
-    const E = Wave.create({ diff: o.diff || 'normal', bonus: o.bonus, char: o.char, quiet: true, auto: { lv: 0, chest: (o.cp || 1) - 1 }, rng: o.rng });
+    const E = Wave.create({ diff: o.diff || 'normal', bonus: o.bonus, char: o.char, quiet: true, auto: { lv: 0, chest: (o.cp || 1) - 1 }, rng: o.rng, runes: o.runeChest ? {} : null, runeChest: !!o.runeChest, rush: !!o.runeChest });
     const S = E.S;
     for (let k = 1; k <= secs * 60; k++) {
       if (!S.choosing) E.step(1 / 60);

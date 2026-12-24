@@ -13,6 +13,8 @@
     summonEvery: 6, stompEvery: 8, stompCells: 2,
     elite1Hp: 0.6, elite1Atk: 4, elite1Speed: 0.8,   // 12/2 煦恩：菁英怪一・巨大史萊姆＝簡單的那隻（血量是原本頭目的六成、慢一點、不叫幫手）
     knock: 10, wrongRush: 14, ultHeal: 35, allDmg: 60,
+    firstRune: 60,          // 第 3 波開始後，下一隻倒下的怪物掉一個小寶箱：只給符文。菁英怪要到 2 分半才出現，慢慢填的人本來拿不到符文
+    rushIn: 0.8,            // 12/23 煦恩同意：場上沒怪時，下一批最多再等幾秒（填得快的人才不會一直打空氣）
     ultNeed: 8, maxActive: 7, hitDelay: 0.3,
     xpBase: 5, xpStep: 5, scholar: 1.4,
     speedMul: 1.8,          // 樣本三的「快」速度（煦恩試玩用的）
@@ -131,7 +133,7 @@
     const quiet = !!opts.quiet;
     const diffId = DIFF[opts.diff] ? opts.diff : 'normal', D = DIFF[diffId];
     const charId = !opts.tut && CHARS[opts.char] ? opts.char : 'xiu', CH = CHARS[charId];   // 教學一律菲克斯
-    const B = Object.assign({ hp: 0, reroll: 0, rarePool: false, startUnlock: false, speed: 1, xp: 0, charge: 0, boardStop: 0, slowOnce: false, slowT: 5 }, opts.bonus || {});
+    const B = Object.assign({ hp: 0, reroll: 0, rarePool: false, startUnlock: false, speed: 1, xp: 0, charge: 0, boardStop: 0, slowOnce: false, slowT: 5, runeLuck: 0 }, opts.bonus || {});
     const tut = !!opts.tut;
     const speedMul = CFG.speedMul * D.speed * B.speed;
     const givens = D.givens;
@@ -148,14 +150,17 @@
       diff: diffId, tut, tutStage: 0, tutKills: 0, tutBoss: false, tutSeen: {}, res: null,
     };
     const ev = id => S.evo[id];
-    const sname = k => S.evo[k] ? EVO[k].name : SKILLS[k].name;
-    const sdesc = (k, lv) => S.evo[k] ? EVO[k].desc : SKILLS[k].desc(lv);
+    let RN = null;   // 符文配技能（js/rune.js）；沒開就是 null
+    const base = k => S.evo[k] ? EVO[k].name : SKILLS[k].name;
+    const sname = k => (RN && RN.name(k)) || base(k);
+    const sdesc = (k, lv) => RN && RN.desc(k) ? RN.desc(k) + (S.evo[k] ? '／' + EVO[k].name : '') : S.evo[k] ? EVO[k].desc : SKILLS[k].desc(lv);
     const snd = n => fx('snd', n);
     const later = (sec, fn) => S.queue.push({ at: S.t + sec, fn });
     const hitSnd = name => { if (S.t - S.hitSnd >= 0.06) { S.hitSnd = S.t; snd(name); } };   // 每發光彈命中都響，但同一瞬間最多一聲
     const pop = (text, x, y, color) => { if (!quiet) S.pops.push({ text, x, y, color, t: 0 }); };
     const banner = (text, color) => fx('banner', text, color);
     const changed = part => fx('changed', part);
+    let TW = null;   // 盤面變化（js/twist.js）；沒開就是 null
     const tutOnce = k => { if (tut && !S.tutSeen[k]) { S.tutSeen[k] = true; fx('tut', k); } };
 
     // ===== 數獨 =====
@@ -173,6 +178,7 @@
       S.val = p.puzzle.slice(); S.notes = S.val.map(() => new Set()); S.done = new Set(); S.sel = -1;
       S.sp = n === 9 ? placeSpecials() : {};
       S.loaf = n===6 && opts.visit==='bread' ? S.given.findIndex((v,i)=>!v && i>=n) : -1;
+      if (TW) TW.board();
       changed('board');
     }
     // 9×9 特殊格（12/2 煦恩）：碎片格＝填對 +1 亂碼碎片；炸彈格＝填對順便補好上下左右的空格；黃金格＝這格攻擊 ×3
@@ -207,6 +213,7 @@
     function fill(i, v, auto) {
       if (blocked() || (S.lock && !auto) || (S.ulting && !auto) || S.given[i] || S.val[i] === S.sol[i]) return false;
       if (S.noteMode && !auto) { const ns = S.notes[i]; ns.has(v) ? ns.delete(v) : ns.add(v); changed('board'); return false; }
+      if (TW && TW.block(i, auto)) return false;
       if (v !== S.sol[i]) { wrong(i, v); return false; }
       S.val[i] = v; S.notes[i].clear();
       units(i).forEach(u => u.cells.forEach(j => S.notes[j].delete(v)));
@@ -228,6 +235,7 @@
       }
       if (!auto) S.charge = Math.min(ultNeed(), S.charge + 1);
       if (S.charge >= ultNeed()) tutOnce('ult');   // 教學（12/2 煦恩）：第一次充滿，彈彈教整列修復
+      if (TW) TW.filled(i, auto);
       changed('board'); changed('ult');
       fire('cell', [i], v);
       special(i);
@@ -303,6 +311,7 @@
         fx('kill', m);
         if (m.boss || rng() < CFG.heartChance) S.hearts.push({ x: m.x, y: mY(m), big: !!m.boss, t: 0 });   // 關主、大 BOSS 必掉大愛心
         if (m.boss) onBossDown(m);
+        else if (RN && opts.runeChest && !S.runeGift && S.t >= CFG.firstRune) { S.runeGift = true; if (!Object.keys(S.rn.set).length) S.chests.push({ x0: m.x, t: 0, dur: 0.6, gift: true }); }
         if(opts.door && m.k.big){ end(false); return; }
         if (tut && S.tutStage === 1 && !m.boss) { S.tutKills++; if (S.tutKills >= CFG.tutBossKills && !S.tutBoss) spawnTutBoss(); }
         changed('top'); gainXp(m.k.xp);
@@ -321,23 +330,27 @@
       if (S.over) return;
       if (trig === 'row' || trig === 'col' || trig === 'box') S.count[trig]++;
       if (trig === 'cell') S.count.cell++;
+      if (TW && (trig === 'row' || trig === 'col' || trig === 'box')) TW.line();
       const list = Object.keys(S.skills).filter(k => S.skills[k] > 0 && SKILLS[k].trig === trig);
       if (!list.length) return;
+      const pr = {}; if (RN) { const any = alive().length > 0; list.forEach(k => { pr[k] = (any || k === 'laser') && RN.roll(k); }); }   // 符文這次有沒有發動；沒怪可打時光彈、爆炸不擲，才不會白白用掉
       S.heroAtk = 0.25;
       if (trig !== 'cell' && trig !== 'five') S.heroRaise = 0.6;   // 12/2 平板：放技能時把平板舉高
       if (cells && cells.length) fx('ping', trig === 'cell' ? cells.slice(-1) : cells, trig === 'cell' ? '#57e389' : '#ffd84d');
-      if (trig !== 'cell' && trig !== 'five') banner(TRIG[trig] + '・' + list.map(sname).join('＋') + '！', SKILLS[list[0]].color);
-      list.forEach((k, n) => later(n * 0.12, () => cast(k, S.skills[k], cells, v)));
+      if (trig !== 'cell' && trig !== 'five') banner(TRIG[trig] + '・' + list.map(k => pr[k] ? sname(k) : base(k)).join('＋') + '！', pr[list[0]] ? RN.color(list[0]) : SKILLS[list[0]].color);
+      list.forEach((k, n) => later(n * 0.12, () => cast(k, S.skills[k], cells, v, pr[k])));
     }
     // 從格子射出光彈飛到舞台上的目標點（邏輯座標），到了才生效
     function launch(cells, tx, ty, color, size, onHit) {
-      fx('launch', cells, tx, ty, color, size);
+      fx('launch', cells, tx, ty, color, size, castId);
       later(CFG.hitDelay, onHit);
     }
-    function doBlast(cx, r, lv, c) {
+    function doBlast(cx, r, lv, c, on) {
       snd('hitBomb'); S.shake = Math.max(S.shake, 0.35); S.fx.push({ k: 'blast', t: 0, dur: 0.5, x: cx, r, c });
       fx('burst', cx, 34, c, 60, 12, 70, 420);
-      alive().filter(m => Math.abs(m.x - cx) <= r * CH.blastRMul).forEach(m => { hit(m, pick(lv, [24, 32, 42, 52, 64]), c, 'blast'); shove(m, 6); });
+      const got = alive().filter(m => Math.abs(m.x - cx) <= r * CH.blastRMul);
+      got.forEach(m => { hit(m, pick(lv, [24, 32, 42, 52, 64]), c, 'blast'); shove(m, 6); });
+      if (on) RN.blast(got, pick(lv, [24, 32, 42, 52, 64]));
     }
     function miniThunder(cells) {
       const tgt = alive().sort((a, b) => b.hp - a.hp)[0]; if (!tgt) return;
@@ -347,8 +360,10 @@
         if (tgt.hp > 0) { impact(tgt, c, 0.8); hit(tgt, pick(lv, [45, 60, 80, 100, 125]) * 0.4, c, 'thunder'); }
       });
     }
-    function cast(id, lv, cells, v) {
-      const sk = SKILLS[id], c = sk.color; fx('chip', id);
+    let castId = '';   // 正在放的是哪一招：裝了符文顏色會變，畫面不能只靠顏色認
+    function cast(id, lv, cells, v, on) {   // on＝符文有發動
+      castId = id;
+      const sk = SKILLS[id], c = on ? RN.color(id) : sk.color; fx('chip', id);
       if (S.evo[id] && !S.evoShown[id]) { S.evoShown[id] = true; fx('evoCine', id, EVO[id].name); }   // 12/2 煦恩選 B＋C：進化後第一次出招跳名字特寫
       const F = front(), A = alive();
       if (id === 'bolt') {
@@ -365,7 +380,9 @@
           const onHit = () => {
             if (!tgt || tgt.hp <= 0) return;
             hitSnd('hit');
+            const rimed = tgt.rime > 0;
             impact(tgt, c); fx('spark', tgt.x, mY(tgt)); hit(tgt, pick(lv, [16, 20, 25, 30, 36]) * pm * (evo ? 0.8 : 1), c, id); shove(tgt, CFG.knock * CH.knockMul);
+            if (RN) RN.bolt(tgt, pick(lv, [16, 20, 25, 30, 36]), rimed, on);
             if (n === 0 && S.skills.split) {
               const sl = S.skills.split;
               alive().filter(m => m !== tgt).sort(() => rng() - 0.5).slice(0, sl).forEach((m, k) => {
@@ -383,6 +400,7 @@
           if (evo) S.fx.push({ k: 'prism', t: 0, dur: 0.6 });   // 稜鏡雷射（進化 B）：光打進稜鏡，分成彩虹三道斜斜掃過去
           ys.forEach((y, i) => { S.fx.push({ k: 'laser', t: 0, dur: 0.5, c: evo ? ['#ff5f8f', '#ffd84d', '#7fe9ff'][i] : c, y, prism: evo }); fx('beam', HERO_X + 6, y, W + 4, y, c, evo ? 12 : 18, 420); });
           alive().forEach(m => { hit(m, pick(lv, [22, 30, 40, 50, 62]) * (evo ? 1.5 : 1), c, id); impact(m, c, 0.5); });
+          if (on) RN.laser(pick(lv, [22, 30, 40, 50, 62]));
         });
       } else if (id === 'ice') {
         launch(cells, 80, 30, c, 20, () => {
@@ -427,9 +445,10 @@
         });
       } else if (id === 'blast') {
         const evo = ev('blast'), cx = F ? F.x : 60, r = pick(lv, [20, 24, 28, 32, 36]) * (evo ? 1.3 : 1);
-        launch(cells, cx, 34, c, 24, () => {
-          doBlast(cx, r, lv, c);
-          if (evo) { S.fx.push({ k: 'flame', t: 0, dur: 0.45, x: cx }); [1, 2].forEach(n => later(0.2 * n, () => { const x = Math.min(W - 6, cx + r * 0.9 * n); doBlast(x, r, lv, n % 2 ? '#ff5a3a' : c); S.fx.push({ k: 'flame', t: 0, dur: 0.45, x }); })); }   // 連環爆（進化 B）：像骨牌一樣往後一路炸
+        const go = on && RN.has('blast', 'wind') ? (q, x, y, k, z, fn) => launch(q, x, y, k, z, () => RN.suck(cx, fn)) : launch;   // 吸爆：先吸再炸
+        go(cells, cx, 34, c, 24, () => {
+          doBlast(cx, r, lv, c, on);
+          if (evo) { S.fx.push({ k: 'flame', t: 0, dur: 0.45, x: cx }); [1, 2].forEach(n => later(0.2 * n, () => { const x = Math.min(W - 6, cx + r * 0.9 * n); doBlast(x, r, lv, n % 2 ? '#ff5a3a' : c, on); S.fx.push({ k: 'flame', t: 0, dur: 0.45, x }); })); }   // 連環爆（進化 B）：像骨牌一樣往後一路炸
         });
       } else if (id === 'hole') {
         const cx = (F ? F.x : 50) + 16;
@@ -531,12 +550,33 @@
       const rareK = pickOne(Object.keys(RARE).filter(k => !S.rare[k]));
       return [{ id: 'two' }, { id: 'evo', k: evoK }, { id: 'rare', k: rareK }];
     }
+    // 符文（12/23）：寶箱先選一顆符文裝到技能上，再選原本的加成。還沒有的技能會順便學會（主動技能滿了就不出）
+    const runeOptions = () => RN.offer(rng, k => S.skills[k] > 0 || Object.keys(S.skills).length < CFG.maxActive);
     function openChest() {
       if (S.over || S.choosing || !S.pendingChest) return;
-      S.choosing = 'chest'; snd('levelup');
-      S.offer = chestOptions();
+      snd('levelup');
+      if (RN && opts.runeChest) {
+        S.offer = runeOptions();
+        if (S.offer.length) {
+          S.choosing = 'rune';
+          if (opts.auto) { runeTake(S.offer[Math.floor(rng() * S.offer.length)]); return; }
+          fx('rune', S.offer); return;
+        }
+      }
+      openBonus(false);
+    }
+    function openBonus(after) {
+      S.choosing = 'chest'; S.offer = chestOptions();
       if (opts.auto) { chestTake(S.offer[Math.min(2, opts.auto.chest || 0)]); return; }
-      fx('chest', S.offer);
+      fx('chest', S.offer, after);
+    }
+    function runeTake(o) {
+      if (S.choosing !== 'rune') return;
+      if (!S.skills[o.id]) S.skills[o.id] = 1;
+      RN.put(o.id, o.r); S.runeN = (S.runeN || 0) + 1;
+      fx('picked', o); changed('skills'); snd('plugin');
+      if (S.giftChest) { S.giftChest = false; S.pendingChest--; S.choosing = null; S.offer = null; fx('runeGot', o); afterPick(); }   // 小寶箱：只有符文
+      else openBonus(o);
     }
     function chestTake(o) {
       if (S.choosing !== 'chest') return;
@@ -591,6 +631,7 @@
       S.kingCineDone = true; S.cine = 'king';
       const fleeing = alive().slice();
       S.mons = []; S.queue = []; S.clouds = []; S.holes = []; S.turrets = []; S.fx = []; S.chests = []; S.hearts = [];
+      if (S.rn) { S.rn.walls = []; S.rn.fires = []; S.rn.booms = []; S.rn.sucks = []; }
       fx('hype', false); fx('kingCine', fleeing);
     }
     function kingCineEnd() {
@@ -636,12 +677,15 @@
       due.forEach(q => { if (!S.over) q.fn(); });
       if (S.over) return;
       S.breath = Math.max(0, (S.breath || 0) - dt);
+      if (TW) TW.step(dt);
+      if (RN) RN.step(dt);
       const sm = S.slowLeft > 0 ? CFG.slowMul : 1;   // 時間變慢中：怪物移動、攻擊冷卻、出怪倒數都乘 slowMul
       S.slowLeft = Math.max(0, S.slowLeft - dt);
       if (!S.breath) S.spawnIn -= dt * sm;
       const w = waveOf(S.t), nAlive = S.mons.reduce((a, m) => a + (m.hp > 0 ? 1 : 0), 0);
       if (w !== lastWave) { lastWave = w; if (!tut && is9Wave(w)) S.want9 = true; fx('wave', w); }
       if (S.hold && nAlive < CFG.crowdLo) S.hold = false; else if (!S.hold && nAlive > CFG.crowdHi) S.hold = true;
+      if (opts.rush && !tut && !opts.door && !S.breath && !nAlive) S.spawnIn = Math.min(S.spawnIn, CFG.rushIn);
       if (S.spawnIn <= 0 && !S.hold) {
         if (tut && S.t < CFG.tutSlimeUntil) { spawn('slime', 0); S.spawnIn = CFG.tutSpawn; }
         else {
@@ -659,7 +703,7 @@
       if (!tut && !opts.door && S.t >= CFG.bossEvery * (S.bossN + 1)) spawnBoss();
       if (tut && !S.tutSeen.monster && S.mons.some(m => m.hp > 0 && m.x < W - 6)) tutOnce('monster');
       S.chests.forEach(c => { c.t += dt; });
-      if (S.chests.some(c => c.t >= c.dur)) { S.chests = S.chests.filter(c => c.t < c.dur); S.pendingChest++; openChest(); }
+      if (S.chests.some(c => c.t >= c.dur)) { const gift = S.chests.some(c => c.t >= c.dur && c.gift); S.pendingChest += S.chests.filter(c => c.t >= c.dur).length; S.chests = S.chests.filter(c => c.t < c.dur); if (gift) S.giftChest = true; openChest(); }
       S.hurtT = Math.max(0, S.hurtT - dt); S.heroAtk = Math.max(0, S.heroAtk - dt); S.heroRaise = Math.max(0, (S.heroRaise || 0) - dt); S.shake = Math.max(0, S.shake - dt);
       // 愛心：從怪物倒下的位置飛到角色身上，到了才回血（快轉也照時間算）
       S.hearts.forEach(h => { h.t += dt; });
@@ -749,6 +793,8 @@
     }
 
     // 開局：工具店任務的解鎖、開局經驗、充能（12/2 起工作台不再給 xp／charge，留著給測試與除錯）
+    if (opts.twist && root.Twist && !tut && !opts.door) TW = root.Twist.create(opts.twist, opts, { S, rng, hit, shove, alive, ready, front, later, snd, pop, fx, changed, banner, spawn, ultNeed, waveOf });
+    if (opts.runes && root.Rune && !tut && !opts.door) RN = root.Rune.create(opts.runes, { S, hit, shove, alive, later, snd, pop, impact, mY, EDGE, rng, luck: B.runeLuck, sure: !!opts.runeSure });
     newBoard();
     S.charge = freeUlt ? ultNeed() : Math.min(ultNeed(), Math.max(0, Math.round(B.charge)));
     if (B.xp) gainXp(B.xp);
@@ -756,7 +802,7 @@
 
     return {
       S, CFG, D, speedMul, givens, opts,
-      fill, wrong, useUlt, step, take, reroll, canReroll, chestTake, openLevelUp, openChest, options, chestOptions,
+      fill, wrong, useUlt, step, take, reroll, canReroll, chestTake, runeTake, runeOptions, runeOdds: k => RN ? RN.odds(k) : 0, openLevelUp, openChest, options, chestOptions,
       front, alive, ultNeed, xpNeed: need, waveOf, sname, sdesc, end, result, spawn, spawnBoss, startKingCine, kingCineEnd, gainXp, newBoard, hit,
       // 測試、除錯網址用
       give(id, lv) { const n = lv === undefined ? 1 : lv; const o = SKILLS[id] ? S.skills : PASSIVES[id] ? S.passives : RARE[id] ? S.rare : null; if (o) { if (n) o[id] = RARE[id] ? true : n; else delete o[id]; } },
@@ -842,7 +888,7 @@
   // 小鎮修店、工作台給每一局的加成（Town.runBonus 算好交過來）
   function bonusOf(b) {
     b = b || {};
-    return { hp: b.hp || 0, reroll: b.reroll || 0, rarePool: !!b.rarePool, startUnlock: !!b.startUnlock, speed: b.speed || 1, xp: b.xp || 0, charge: b.charge || 0, shardMul: b.shardMul || 0, eliteDmg: b.eliteDmg || 0, boardStop: b.boardStop || 0, slowOnce: !!b.slowOnce, slowT: b.slowT || 5 };
+    return { hp: b.hp || 0, reroll: b.reroll || 0, rarePool: !!b.rarePool, startUnlock: !!b.startUnlock, speed: b.speed || 1, xp: b.xp || 0, charge: b.charge || 0, shardMul: b.shardMul || 0, eliteDmg: b.eliteDmg || 0, boardStop: b.boardStop || 0, slowOnce: !!b.slowOnce, slowT: b.slowT || 5, runeLuck: b.runeLuck || 0 };
   }
 
   root.Wave = {
