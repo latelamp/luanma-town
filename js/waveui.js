@@ -515,7 +515,7 @@ function sigil(f,age){
  const rainbow=['#fda6bd','#ffca64','#fff799','#86ffbe','#6adcff','#ceb4ff'];
  const left=points[0][0]-half,right=points.at(-1)[0]+half;
  brush.save();
- brush.globalAlpha=Math.min(1,(.77-age)*4);
+ brush.globalAlpha=f.warm?.02:Math.min(1,(.77-age)*4);
  brush.shadowColor=c;brush.shadowBlur=5;
  if(key==='laser'){
   for(const edge of [-1,1]){
@@ -1346,6 +1346,23 @@ function drawSpells(){
         },
       };
     }
+    // 特效暖身（12/24）：Windows 的顯示卡第一次畫某種發光、陰影、漸層，要先花 0.15～0.35 秒準備，玩到一半才準備就會一頓一頓。
+    // 開局怪物還沒到之前，用幾乎看不見的透明度把格子、光彈、施法圖案都先畫一遍；整個網頁只做一次。
+    let warmed = false;
+    function warmFx() {
+      if (warmed) return; warmed = true;
+      const faint = 'position:absolute;opacity:.02;pointer-events:none;--gc:#ffd84d;--pc:#ffd84d;--c:#ffd84d;--s:14px;--w:10px;';
+      const put = (host, css, html) => { const d = document.createElement('div'); d.setAttribute('aria-hidden', 'true'); d.style.cssText = faint + css; d.innerHTML = html; host.appendChild(d); setTimeout(() => d.remove(), 700); };
+      // 棋盤自己是一個圖層：格子的樣子要放在棋盤裡面畫才算暖到（塞在第一格裡，玩家一動棋盤重畫就會自己清掉）
+      const cell = c => `<div class="wv-cell ${c}" style="width:40px">5</div>`;
+      put($('wv-board').children[0], 'left:4px;top:4px;width:160px;display:flex;flex-wrap:wrap;z-index:1', ['selected', 'peer', 'same given', 'glow', 'ping', 'glow ping', 'stomp', 'clash', 'loaf', 'sp-gold', 'selected glow'].map(cell).join(''));
+      put($('wv-fx'), 'left:50%;top:40%;width:160px;margin-left:-80px', '<span class="wv-chip fire">5</span><span class="wv-chip passive evo fire">5</span><div class="wv-hearts"><span class="wv-hpbar"><i style="width:60%"></i></span></div>' +
+        '<div class="wv-board flip-in">' + cell('wrong') + cell('given') + '</div><div class="wv-board flip-out">' + cell('') + cell('given') + '</div><div class="wv-board-wrap hit" style="height:40px"></div>' +
+        '<div class="bolt" style="position:relative;transform:rotate(20deg)"><div class="tail"></div><div class="head"></div></div>' +
+        '<i class="pxchip" style="position:relative;display:block;width:6px;height:6px;background:#ffd84d;transform:rotate(20deg)"></i>' +
+        '<div class="ring" style="position:relative;width:30px;height:30px;border-color:#ffd84d"></div><div class="beam" style="position:relative;width:60px;transform:rotate(20deg)"></div>');
+      if (!calm()) ['laser', 'chain', 'ice', 'blast', 'hole', 'poison', 'meteor', 'bolt'].forEach(k => { const f = addSpell(k, [0, 1, 2], '#ffd84d'); f.warm = true; f.t = S.t - 0.2; f.targets = [[f.x + 30, f.y - 60]]; });
+    }
     function start(o) {
       o = o || {};
       const g = ctx.game();
@@ -1371,6 +1388,7 @@ function drawSpells(){
       ctx.show('screen-wave');
       renderPad(); renderTop(); renderSkills(); renderUlt(); renderBoss(); renderBoard(); renderTime();
       fitBoard(); setTimeout(fitBoard, 50);
+      warmFx();
       hype(false);
       if(o.door){
         if(!g.wave.kingCine) E.startKingCine();

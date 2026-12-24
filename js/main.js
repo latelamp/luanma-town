@@ -1072,7 +1072,7 @@
     const lines = [{who:'narr',text:T('echo.hint'+i)+T('echo.echo'+i)}];   // 12/13 煦恩：縮短，旁白併成一句
     const last=Town.allRepaired(game) && !game.story.echoLast && !game.story.ending;
     lines.push(...(Object.keys(seen).length ? P.again(shop) : P.first(shop)).map(text => ({who:'dandan',text})));
-    if (!Object.keys(seen).length) lines.push(...P.peekName(Spirit.LINES.partnerName[i]));   // 12/21 謎團提早：第一次探頭就叫出名字
+    if (!Object.keys(seen).length) lines.push(...Spirit.LINES.peekName(Spirit.LINES.partnerName[i]));   // 12/21 謎團提早：第一次探頭就叫出名字
     if(last){
       lines.push({who:'narr',text:T('echo.last')},{who:'dandan',text:T('echo.invite')});   // 先講店裡動靜，再提示挑戰門
     }
